@@ -28,9 +28,8 @@ test session-1.2 {a new session starts on the first tab at its root} -body {
     list [cardbox::session::tab $session] \
         [dict get [cardbox::session::current $session] kind] \
         [cardbox::session::depth $session] \
-        [cardbox::session::at_root? $session] \
         [cardbox::session::can_go_back? $session]
-} -result {collection collection 1 1 0}
+} -result {collection collection 1 0}
 
 test session-1.3 {each tab starts with its own root place} -body {
     set session [cardbox::session::new]
@@ -143,8 +142,8 @@ test session-3.5 {back removes the top card} -body {
         [cardbox::session::open_card c13]]
     set session [cardbox::session::apply $session [cardbox::session::back]]
     list [place_path $session] [cardbox::session::card_id $session] \
-        [cardbox::session::at_root? $session]
-} -result {{collection {card <c12>}} c12 0}
+        [cardbox::session::can_go_back? $session]
+} -result {{collection {card <c12>}} c12 1}
 
 test session-3.6 {back at the root changes nothing} -body {
     set session [cardbox::session::new]
@@ -156,9 +155,9 @@ test session-3.7 {back at the root after a card returns to the root} -body {
     set session [cardbox::session::apply [cardbox::session::new] \
         [cardbox::session::open_card c12]]
     set session [cardbox::session::apply $session [cardbox::session::back]]
-    list [cardbox::session::at_root? $session] \
+    list [cardbox::session::can_go_back? $session] \
         [cardbox::session::card_id $session] [place_path $session]
-} -result {1 {} collection}
+} -result {0 {} collection}
 
 test session-3.8 {a malformed open-card has no id} -body {
     cardbox::session::apply [cardbox::session::new] {kind open-card}

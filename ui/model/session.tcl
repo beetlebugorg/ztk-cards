@@ -24,7 +24,7 @@ namespace eval cardbox::session {
     # other tab names to `new`.
     variable default_tabs {collection sets want settings}
 
-    namespace export new tabs tab stack current depth at_root? can_go_back? \
+    namespace export new tabs tab stack current depth can_go_back? \
         card_id set_name open_card show_set back show_tab apply
 }
 
@@ -92,13 +92,6 @@ proc cardbox::session::current {session {tab {}}} {
 # Returns the number of places of a tab, the root included.
 proc cardbox::session::depth {session {tab {}}} {
     return [llength [stack $session $tab]]
-}
-
-# cardbox::session::at_root? session ?tab?
-#
-# True when a tab shows its root place and Back has nowhere to go.
-proc cardbox::session::at_root? {session {tab {}}} {
-    return [expr {[depth $session $tab] == 1}]
 }
 
 # cardbox::session::can_go_back? session ?tab?

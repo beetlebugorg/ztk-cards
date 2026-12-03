@@ -132,13 +132,13 @@ proc cardbox::model::validate {card} {
     if {$player eq ""} {
         lappend errors [dict create field player code required \
             message "The player is required."]
-    } elseif {[HasOneLineText $player]} {
+    } elseif {[HasControl $player]} {
         lappend errors [dict create field player code text \
             message "The player must be one line of text."]
     }
 
     set team [dict get $card team]
-    if {$team ne "" && [HasOneLineText $team]} {
+    if {$team ne "" && [HasControl $team]} {
         lappend errors [dict create field team code text \
             message "The team must be one line of text."]
     }
@@ -161,7 +161,7 @@ proc cardbox::model::validate {card} {
     if {$set_name eq ""} {
         lappend errors [dict create field set code required \
             message "The set is required."]
-    } elseif {[HasOneLineText $set_name]} {
+    } elseif {[HasControl $set_name]} {
         lappend errors [dict create field set code text \
             message "The set must be one line of text."]
     }
@@ -194,7 +194,7 @@ proc cardbox::model::validate {card} {
     }
 
     set graded_by [dict get $card gradedBy]
-    if {$graded_by ne "" && [HasOneLineText $graded_by]} {
+    if {$graded_by ne "" && [HasControl $graded_by]} {
         lappend errors [dict create field gradedBy code text \
             message "The graded-by text must be one line of text."]
     }
@@ -272,8 +272,8 @@ proc cardbox::model::photo_name {id side {extension {}}} {
 
 # --- private helpers -------------------------------------------------------
 
-# True for text with a character that does not belong on one line.
-proc cardbox::model::HasOneLineText {text} {
+# True for text with a control character, such as a newline or a tab.
+proc cardbox::model::HasControl {text} {
     return [regexp {[\u0000-\u001f\u007f]} $text]
 }
 
@@ -304,7 +304,7 @@ proc cardbox::model::PhotoNameOK {name} {
     return [expr {![regexp {[/\\\u0000-\u001f\u007f]} $name]}]
 }
 
-# FNV-1a, kept positive and 61 bits, over the time and the seed.
+# FNV-1a, kept positive in 63 bits, over the time and the seed.
 proc cardbox::model::Hash {time seed} {
     set h 0xcbf29ce484222325
     foreach char [split "$time|$seed" {}] {

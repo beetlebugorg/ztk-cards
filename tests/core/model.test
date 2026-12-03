@@ -99,6 +99,15 @@ test model-2.4 {validate reports each error in the order of the fields} -body {
     error_fields [cardbox::model::new player "" year "no" want "maybe"]
 } -result {player year set number want}
 
+test model-2.5 {normalize is stable: a second pass changes nothing} -body {
+    set card [cardbox::model::normalize {player " Tavi Rook " set "Lanterns 1987" number 7 want yes}]
+    string equal $card [cardbox::model::normalize $card]
+} -result 1
+
+test model-2.6 {a player name with letters outside ASCII is valid} -body {
+    cardbox::model::validate [test_card player "Ñelo Brávik"]
+} -result {}
+
 # --- player ----------------------------------------------------------------
 
 test model-3.1 {an empty player is required} -body {
@@ -422,6 +431,10 @@ test model-16.11 {many seeds at one time give many ids} -body {
 test model-16.12 {an id of a later time has the same safe form} -body {
     regexp {^c[0-9a-z]+-[0-9a-z]+$} [cardbox::model::new_id 4102444800 "alpha"]
 } -result 1
+
+test model-16.13 {an id has a fixed value for a time and a seed} -body {
+    cardbox::model::new_id 1764806400 "Tavi"
+} -result ct6pxc0-152bm2ejw2k7l
 
 # --- photo names -----------------------------------------------------------
 

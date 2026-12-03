@@ -1,5 +1,5 @@
 # What this shows: the detail of one card: the title, the rows, the badge,
-#   the art seed, the photos, and the actions.
+#   the art seed, the photo of each side, and the actions.
 # APIs: Tcl core only: dict, list, string, regexp, expr. No Tk, no native
 #   call, no clock, no file, and no random.
 # Platforms: each. A renderer draws the result; a caller gives the card.
@@ -56,8 +56,8 @@ namespace eval cardbox::card {
     # The fields that use the grade scale of section 6.9.
     variable grade_fields {grade corners edges surface centering}
 
-    namespace export sides title subtitle line badge rows field art photos \
-        flip actions show_set
+    namespace export sides title subtitle line badge rows field art flip \
+        actions show_set
 }
 
 # cardbox::card::sides
@@ -128,9 +128,9 @@ proc cardbox::card::line {card} {
 
 # cardbox::card::badge card
 #
-# Returns a dict with `grade`, `label`, `text`, and `visible`. `text` is
-# the grade as the badge draws it, `label` is the label of section 6.9, and
-# `visible` is 1 when the card has a grade. A bad grade stays as it is and
+# Returns a dict with `grade`, `label`, and `visible`. `grade` is the
+# canonical grade as the badge draws it, `label` is the label of section
+# 6.9, and `visible` is 1 when the card has a grade. A bad grade stays as it is and
 # has no label.
 proc cardbox::card::badge {card} {
     set card [cardbox::model::normalize $card]
@@ -138,7 +138,6 @@ proc cardbox::card::badge {card} {
     return [dict create \
         grade $grade \
         label [GradeLabel $grade] \
-        text $grade \
         visible [expr {$grade ne ""}]]
 }
 
@@ -162,7 +161,8 @@ proc cardbox::card::rows {card} {
 # Returns the row of one field. An unknown field is a program error.
 proc cardbox::card::field {card name} {
     if {$name ni [RowFields]} {
-        error "cardbox::card::field: unknown field \"$name\""
+        return -code error -errorcode {CARDBOX CARD field} \
+            "cardbox::card::field: unknown field \"$name\""
     }
     return [Row [cardbox::model::normalize $card] $name]
 }
@@ -182,17 +182,6 @@ proc cardbox::card::art {card {side front}} {
         side $side \
         photo $photo \
         hasPhoto [expr {$photo ne ""}]]
-}
-
-# cardbox::card::photos card
-#
-# Returns a dict with the file names of the front and back photos. An
-# empty name means that the card has no photo on that side.
-proc cardbox::card::photos {card} {
-    set card [cardbox::model::normalize $card]
-    return [dict create \
-        front [dict get $card photoFront] \
-        back [dict get $card photoBack]]
 }
 
 # cardbox::card::flip side
@@ -236,7 +225,8 @@ proc cardbox::card::actions {card} {
 proc cardbox::card::show_set {card} {
     set set_name [dict get [cardbox::model::normalize $card] set]
     if {$set_name eq ""} {
-        error "cardbox::card::show_set: the card has no set"
+        return -code error -errorcode {CARDBOX CARD set} \
+            "cardbox::card::show_set: the card has no set"
     }
     return [cardbox::session::show_set $set_name]
 }
@@ -323,7 +313,8 @@ proc cardbox::card::WantValue {card} {
 # Checks the name of a side.
 proc cardbox::card::CheckSide {side} {
     if {$side ni {front back}} {
-        error "cardbox::card: the side must be front or back"
+        return -code error -errorcode {CARDBOX CARD side} \
+            "cardbox::card: the side must be front or back"
     }
     return $side
 }

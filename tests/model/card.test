@@ -112,22 +112,22 @@ test card-2.7 {the line is stable} -body {
 test card-3.1 {the badge has the grade and its label} -body {
     set badge [cardbox::card::badge [card_test_card grade 8.5]]
     list [dict get $badge grade] [dict get $badge label] \
-        [dict get $badge text] [dict get $badge visible]
-} -result {8.5 {Near Mint-Mint} 8.5 1}
+        [dict get $badge visible]
+} -result {8.5 {Near Mint-Mint} 1}
 
 test card-3.2 {a card with no grade has no badge} -body {
     set badge [cardbox::card::badge [card_test_card]]
     list [dict get $badge grade] [dict get $badge label] \
-        [dict get $badge text] [dict get $badge visible]
-} -result {{} {} {} 0}
+        [dict get $badge visible]
+} -result {{} {} 0}
 
 test card-3.3 {the badge uses the canonical form of a grade} -body {
-    dict get [cardbox::card::badge [card_test_card grade 9.0]] text
+    dict get [cardbox::card::badge [card_test_card grade 9.0]] grade
 } -result {9}
 
 test card-3.4 {a bad grade shows with no label} -body {
     set badge [cardbox::card::badge [card_test_card grade 8.3]]
-    list [dict get $badge text] [dict get $badge label] \
+    list [dict get $badge grade] [dict get $badge label] \
         [dict get $badge visible]
 } -result {8.3 {} 1}
 
@@ -221,7 +221,7 @@ test card-4.14 {rows is stable} -body {
     string equal [cardbox::card::rows $card] [cardbox::card::rows $card]
 } -result 1
 
-# --- the art, the photos, and the flip -------------------------------------
+# --- the art and the flip -------------------------------------------------
 
 test card-5.1 {the art of the front has the id as its seed} -body {
     cardbox::card::art [card_test_card id c1-fixed]
@@ -247,20 +247,10 @@ test card-5.5 {the art rejects a side that is not front or back} -body {
     cardbox::card::art [card_test_card] left
 } -returnCodes error -match glob -result {*front or back*}
 
-test card-5.6 {photos gives the file names of the two sides} -body {
-    cardbox::card::photos [card_test_card \
-        photoFront c1-fixed-front.jpg photoBack c1-fixed-back.jpg]
-} -result {front c1-fixed-front.jpg back c1-fixed-back.jpg}
-
-test card-5.7 {a card with no photos has empty file names} -body {
-    cardbox::card::photos [card_test_card]
-} -result {front {} back {}}
-
-test card-5.8 {photos is stable} -body {
-    set card [card_test_card photoFront c1-fixed-front.jpg]
-    string equal [cardbox::card::photos $card] \
-        [cardbox::card::photos $card]
-} -result 1
+test card-5.6 {a bad side gives the error code CARDBOX CARD side} -body {
+    catch {cardbox::card::art [card_test_card] top} message options
+    dict get $options -errorcode
+} -result {CARDBOX CARD side}
 
 test card-5.9 {flip gives the other side} -body {
     list [cardbox::card::flip front] [cardbox::card::flip back]
@@ -345,13 +335,13 @@ test card-8.1 {each proc gives the same value twice} -body {
         [cardbox::card::subtitle $card] [cardbox::card::line $card] \
         [cardbox::card::badge $card] [cardbox::card::rows $card] \
         [cardbox::card::field $card notes] [cardbox::card::art $card] \
-        [cardbox::card::photos $card] [cardbox::card::flip front] \
+        [cardbox::card::flip front] \
         [cardbox::card::actions $card] [cardbox::card::show_set $card]]
     set second [list [cardbox::card::sides] [cardbox::card::title $card] \
         [cardbox::card::subtitle $card] [cardbox::card::line $card] \
         [cardbox::card::badge $card] [cardbox::card::rows $card] \
         [cardbox::card::field $card notes] [cardbox::card::art $card] \
-        [cardbox::card::photos $card] [cardbox::card::flip front] \
+        [cardbox::card::flip front] \
         [cardbox::card::actions $card] [cardbox::card::show_set $card]]
     string equal $first $second
 } -result 1

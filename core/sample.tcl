@@ -1,5 +1,5 @@
 # What this shows: the sample collection, built from the files of data/.
-# APIs: Tcl core only: dict, list, string, regexp, error. No Tk, no clock,
+# APIs: Tcl core only: dict, list, string, regexp, return -code error. No Tk, no clock,
 #   no file, no random.
 # Platforms: each. A caller sources data/words.tcl, parses data/sample.json,
 #   and gives the word lists and the parsed data here.
@@ -33,26 +33,31 @@ namespace eval cardbox::sample {
 proc cardbox::sample::build {words data} {
     CheckWords $words
     if {![dict exists $data sets] || ![dict exists $data cards]} {
-        error "cardbox::sample::build: the sample data must have sets and cards"
+        return -code error -errorcode {CARDBOX SAMPLE} \
+            "cardbox::sample::build: the sample data must have sets and cards"
     }
     set problems [name_problems $words $data]
     if {[llength $problems] > 0} {
-        error "cardbox::sample::build: [dict get [lindex $problems 0] message]"
+        return -code error -errorcode {CARDBOX SAMPLE} \
+            "cardbox::sample::build: [dict get [lindex $problems 0] message]"
     }
 
     set sets {}
     set set_names {}
     foreach set_data [dict get $data sets] {
         if {![dict exists $set_data name] || ![dict exists $set_data size]} {
-            error "cardbox::sample::build: a set must have a name and a size"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample::build: a set must have a name and a size"
         }
         set name [dict get $set_data name]
         set size [dict get $set_data size]
         if {![string is integer -strict $size] || $size < 1} {
-            error "cardbox::sample::build: the size of set \"$name\" must be a positive integer"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample::build: the size of set \"$name\" must be a positive integer"
         }
         if {$name in $set_names} {
-            error "cardbox::sample::build: set \"$name\" occurs twice"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample::build: set \"$name\" occurs twice"
         }
         lappend set_names $name
         lappend sets [dict create name $name size $size]
@@ -63,11 +68,13 @@ proc cardbox::sample::build {words data} {
         set card [cardbox::model::normalize $card_data]
         set errors [cardbox::model::validate $card]
         if {[llength $errors] > 0} {
-            error "cardbox::sample::build: [dict get [lindex $errors 0] message]"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample::build: [dict get [lindex $errors 0] message]"
         }
         set set_name [dict get $card set]
         if {$set_name ni $set_names} {
-            error "cardbox::sample::build: the set \"$set_name\" of a card is not in the sets"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample::build: the set \"$set_name\" of a card is not in the sets"
         }
         lappend cards $card
     }
@@ -128,15 +135,18 @@ proc cardbox::sample::Field {record field} {
 proc cardbox::sample::CheckWords {words} {
     foreach kind {first last town mascot} {
         if {![dict exists $words $kind]} {
-            error "cardbox::sample: the word lists have no \"$kind\" list"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample: the word lists have no \"$kind\" list"
         }
         set entries [dict get $words $kind]
         if {[llength $entries] == 0} {
-            error "cardbox::sample: the \"$kind\" word list is empty"
+            return -code error -errorcode {CARDBOX SAMPLE} \
+                "cardbox::sample: the \"$kind\" word list is empty"
         }
         foreach entry $entries {
             if {[llength $entry] != 1} {
-                error "cardbox::sample: the \"$kind\" word list entry \"$entry\" is not one word"
+                return -code error -errorcode {CARDBOX SAMPLE} \
+                    "cardbox::sample: the \"$kind\" word list entry \"$entry\" is not one word"
             }
         }
     }

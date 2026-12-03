@@ -33,7 +33,7 @@ set ::cards [list \
     [test_card id c2 player "Bex Hollow" team "Bramblewick Herons" year 1990 \
         set "Lanterns 1990" number 12 grade 9 value 100 want 0 \
         notes "" photoFront "" photoBack ""] \
-    [test_card id c3 player "Ñelo Brávik" team "Dunmore Otters" year 1985 \
+    [test_card id c3 player "Ñelo Brávik" team "Dunmarrow Otters" year 1985 \
         set "Harbor 1985" number 3 grade 10 value 250.75 want 1 \
         notes "Spanish card" photoFront c3-front.jpg photoBack c3-back.jpg] \
     [test_card id c4 player "Mira Voss" team "Bramblewick Herons" year 1989 \
@@ -44,7 +44,7 @@ set ::cards [list \
     [test_card id c6 player "Junie Vale" team "Tarnwick Comets" year 1994 \
         set "Harbor 1994" number 9 grade 8 value 30 want 1 \
         notes "Rookie year" photoFront c6-front.jpg photoBack ""] \
-    [test_card id c7 player "Cato Wren" team "Dunmore Otters" year 1987 \
+    [test_card id c7 player "Cato Wren" team "Dunmarrow Otters" year 1987 \
         set "Lanterns 1987" number 7 grade 8.5 value 42.50 want 0 \
         notes "First card. A keeper." photoFront "" photoBack ""] \
     [test_card id c8 player "Ilsa Quill" team "Bramblewick Herons" year 1990 \

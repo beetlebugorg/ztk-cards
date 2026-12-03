@@ -154,3 +154,9 @@ test sample-3.5 {a sample name outside ASCII comes from the word lists} -body {
     list [expr {"Ñelo Brávik" in $players}] \
         [cardbox::sample::name_problems $::sample_test_words [sample_test_json]]
 } -result {1 {}}
+test sample-3.6 {a bad name stops build with the error code CARDBOX SAMPLE} -body {
+    set data [dict create sets {} cards [list [dict create \
+        player "Tavi Nobody" team "Bramblewick Foxes" set "Lanterns 1987"]]]
+    catch {cardbox::sample::build $::sample_test_words $data} message options
+    list [dict get $options -errorcode] [string match {*Tavi Nobody*} $message]
+} -result {{CARDBOX SAMPLE} 1}

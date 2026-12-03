@@ -38,7 +38,7 @@ set cardbox_sample_words {
     town {
         Bramblewick
         Tarnwick
-        Dunmore
+        Dunmarrow
         Mosswick
         Quillhaven
         Duskmere
@@ -47,7 +47,7 @@ set cardbox_sample_words {
         Rillford
         Cloverdyke
         Mallowick
-        Brackenfell
+        Brackenmoor
     }
     mascot {
         Foxes

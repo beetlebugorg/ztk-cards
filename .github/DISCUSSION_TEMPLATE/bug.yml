@@ -1,0 +1,41 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [DISCUSSIONS.md](https://github.com/beetlebugorg/ztk-cards/blob/main/DISCUSSIONS.md) first. Do not report a security problem here. Use invented names for players and teams.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "The commit of Cardbox, the versions of ztcl and ztk, and the platform."
+    validations:
+      required: true
+  - type: input
+    id: ui
+    attributes:
+      label: UI
+      description: "Desktop, Tk mobile, native iOS, native Android, web, or CLI."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: "The commands or the actions from the start, with the flags such as --ui mobile."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: "The result that you expect, as text."
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: Got
+      description: "The result that you got: the output, the error message, and errorInfo."
+    validations:
+      required: true

@@ -1,0 +1,30 @@
+title: ""
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [DISCUSSIONS.md](https://github.com/beetlebugorg/ztk-cards/blob/main/DISCUSSIONS.md) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: "Who needs it, and what they do today in its place."
+    validations:
+      required: true
+  - type: textarea
+    id: surface
+    attributes:
+      label: The surface
+      description: "The command, the option, the view model, the API of ztk, or the page that you propose, with one example."
+    validations:
+      required: true
+  - type: textarea
+    id: keep
+    attributes:
+      label: What it must not break
+      description: "The content rules, the layers of section 6.2, the capabilities of ztcl.project, and the rule of no dependency."
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: "What you tried, and why it does not solve the problem."

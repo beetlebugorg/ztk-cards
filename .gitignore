@@ -1,0 +1,20 @@
+# Files of a test run, logs, and build output.
+*.tmp*
+*.log
+.zig-cache/
+zig-out/
+node_modules/
+_site/
+build/
+# The pictures of the docs come from tools/shots.tcl at the docs build.
+docs/images/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+docs/dev/ux/*.svg
+# The app bundles and the web build.
+*.apk
+*.app
+*.wasm

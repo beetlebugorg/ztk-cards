@@ -1,0 +1,271 @@
+# Tests of core/grade.tcl (docs/dev/spec.md, section 12, item 4).
+# ztcl test gives tcltest; there is no `package require`.
+# One test checks each row of the two tables of section 6.9.
+source [file join [file dirname [info script]] .. .. core grade.tcl]
+
+# --- the scale and the labels ----------------------------------------------
+
+test grade-1.1 {the scale has 19 grades from 1 to 10 in half steps} -body {
+    cardbox::grade::grades
+} -result {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10}
+
+test grade-1.2 {the scale has another name} -body {
+    string equal [cardbox::grade::scale] [cardbox::grade::grades]
+} -result 1
+
+test grade-1.2a {the four sub-grade fields are in the order of the card} -body {
+    cardbox::grade::subgrades
+} -result {corners edges surface centering}
+
+test grade-1.3 {the label of 10 is Pristine} -body {
+    cardbox::grade::label 10
+} -result {Pristine}
+
+test grade-1.4 {the label of 9.5 is Gem Mint} -body {
+    cardbox::grade::label 9.5
+} -result {Gem Mint}
+
+test grade-1.5 {the label of 9 is Mint} -body {
+    cardbox::grade::label 9
+} -result {Mint}
+
+test grade-1.6 {the label of 8.5 and 8 is Near Mint-Mint} -body {
+    list [cardbox::grade::label 8.5] [cardbox::grade::label 8]
+} -result {{Near Mint-Mint} {Near Mint-Mint}}
+
+test grade-1.7 {the label of 7.5 and 7 is Near Mint} -body {
+    list [cardbox::grade::label 7.5] [cardbox::grade::label 7]
+} -result {{Near Mint} {Near Mint}}
+
+test grade-1.8 {the label of 6.5 and 6 is Excellent-Mint} -body {
+    list [cardbox::grade::label 6.5] [cardbox::grade::label 6]
+} -result {Excellent-Mint Excellent-Mint}
+
+test grade-1.9 {the label of 5.5 and 5 is Excellent} -body {
+    list [cardbox::grade::label 5.5] [cardbox::grade::label 5]
+} -result {Excellent Excellent}
+
+test grade-1.10 {the label of 4.5 and 4 is Very Good-Excellent} -body {
+    list [cardbox::grade::label 4.5] [cardbox::grade::label 4]
+} -result {{Very Good-Excellent} {Very Good-Excellent}}
+
+test grade-1.11 {the label of 3.5 and 3 is Very Good} -body {
+    list [cardbox::grade::label 3.5] [cardbox::grade::label 3]
+} -result {{Very Good} {Very Good}}
+
+test grade-1.12 {the label of 2.5 and 2 is Good} -body {
+    list [cardbox::grade::label 2.5] [cardbox::grade::label 2]
+} -result {Good Good}
+
+test grade-1.13 {the label of 1.5 is Fair} -body {
+    cardbox::grade::label 1.5
+} -result {Fair}
+
+test grade-1.14 {the label of 1 is Poor} -body {
+    cardbox::grade::label 1
+} -result {Poor}
+
+# --- the canonical form and the validity -----------------------------------
+
+test grade-2.1 {a grade with .0 has a canonical form without it} -body {
+    list [cardbox::grade::normalize 9.0] [cardbox::grade::normalize 1.0] \
+        [cardbox::grade::normalize 10.0]
+} -result {9 1 10}
+
+test grade-2.2 {normalize keeps a half step and trims spaces} -body {
+    list [cardbox::grade::normalize 8.5] [cardbox::grade::normalize { 7.5 }]
+} -result {8.5 7.5}
+
+test grade-2.3 {normalize is stable when it runs twice} -body {
+    set once [cardbox::grade::normalize 10.0]
+    string equal $once [cardbox::grade::normalize $once]
+} -result 1
+
+test grade-2.4 {the empty grade is optional and has no label} -body {
+    list [cardbox::grade::valid? {}] [cardbox::grade::normalize {}] \
+        [cardbox::grade::label {}]
+} -result {1 {} {}}
+
+test grade-2.5 {a grade on the scale is valid, with .0 too} -body {
+    set out {}
+    foreach grade {1 1.0 1.5 2 8.5 9.0 9.5 10 10.0} {
+        lappend out [cardbox::grade::valid? $grade]
+    }
+    set out
+} -result {1 1 1 1 1 1 1 1 1}
+
+test grade-2.6 {a grade off the scale is invalid} -body {
+    set out {}
+    foreach grade {0.5 10.5 8.3 8.25 11 -1 nine 9.00} {
+        lappend out [cardbox::grade::valid? $grade]
+    }
+    set out
+} -result {0 0 0 0 0 0 0 0}
+
+test grade-2.7 {full-width digits are not a grade} -body {
+    cardbox::grade::valid? "８.５"
+} -result 0
+
+test grade-2.8 {a bad grade is an error with the range} -body {
+    cardbox::grade::normalize 8.3
+} -returnCodes error -match glob -result {*1 to 10 in half steps*}
+
+test grade-2.9 {a grade outside the scale has no label} -body {
+    cardbox::grade::label 10.5
+} -returnCodes error -match glob -result {*bad grade*}
+
+# --- the suggested grade ---------------------------------------------------
+
+test grade-3.1 {the mean of the sub-grades is cut down to a half step} -body {
+    cardbox::grade::suggest 9 9 9 8.5
+} -result {8.5}
+
+test grade-3.2 {the suggestion is no more than the lowest sub-grade plus 1} -body {
+    list [cardbox::grade::suggest 10 10 10 1] \
+        [cardbox::grade::suggest 10 10 9 1]
+} -result {2 2}
+
+test grade-3.3 {the suggestion of four equal sub-grades is that grade} -body {
+    list [cardbox::grade::suggest 8.5 8.5 8.5 8.5] \
+        [cardbox::grade::suggest 10 10 10 10] \
+        [cardbox::grade::suggest 1 1 1 1]
+} -result {8.5 10 1}
+
+test grade-3.4 {a list of four sub-grades gives the same suggestion} -body {
+    cardbox::grade::suggest {9 8 9 8.5}
+} -result {8.5}
+
+test grade-3.5 {a card gives the same suggestion from its sub-grade fields} -body {
+    cardbox::grade::suggest {corners 9 edges 8 surface 9 centering 8.5}
+} -result {8.5}
+
+test grade-3.6 {an absent sub-grade is left out of the mean and the low} -body {
+    list [cardbox::grade::suggest {9 8 {} 8.5}] \
+        [cardbox::grade::suggest {corners 9 edges {} surface {} centering {}}]
+} -result {8.5 9}
+
+test grade-3.7 {no sub-grade gives no suggestion} -body {
+    list [cardbox::grade::suggest {} {} {} {}] [cardbox::grade::suggest {}] \
+        [cardbox::grade::suggest {corners {} edges {} surface {} centering {}}]
+} -result {{} {} {}}
+
+test grade-3.8 {the suggestion is stable when it runs twice} -body {
+    set card {corners 9 edges 8.5 surface 9 centering 8}
+    string equal [cardbox::grade::suggest $card] \
+        [cardbox::grade::suggest $card]
+} -result 1
+
+test grade-3.9 {a bad sub-grade is an error} -body {
+    cardbox::grade::suggest 9 8 9 10.5
+} -returnCodes error -match glob -result {*bad sub-grade*}
+
+test grade-3.10 {a full card gives the suggestion from its sub-grade fields} -body {
+    cardbox::grade::suggest {id c1 player "Tavi Rook" team "Bramblewick Foxes" \
+        year 1987 set "Lanterns 1987" number 7 grade 8.5 corners 9 edges 8 \
+        surface 9 centering 8.5 gradedBy "" value 42.50 want 0 notes "" \
+        photoFront "" photoBack ""}
+} -result {8.5}
+
+# --- centering: one test for each row of the table -------------------------
+
+test grade-4.1 {55/45 or better gives 10} -body {
+    cardbox::grade::ratio_grade 55 45
+} -result {10}
+
+test grade-4.2 {60/40 gives 9} -body {
+    cardbox::grade::ratio_grade 60 40
+} -result {9}
+
+test grade-4.3 {65/35 gives 8} -body {
+    cardbox::grade::ratio_grade 65 35
+} -result {8}
+
+test grade-4.4 {70/30 gives 7} -body {
+    cardbox::grade::ratio_grade 70 30
+} -result {7}
+
+test grade-4.5 {80/20 gives 6} -body {
+    cardbox::grade::ratio_grade 80 20
+} -result {6}
+
+test grade-4.6 {85/15 gives 5} -body {
+    cardbox::grade::ratio_grade 85 15
+} -result {5}
+
+test grade-4.7 {90/10 gives 4} -body {
+    cardbox::grade::ratio_grade 90 10
+} -result {4}
+
+test grade-4.8 {worse than 90/10 gives 3} -body {
+    cardbox::grade::ratio_grade 95 5
+} -result {3}
+
+# --- the centering rule around the table -----------------------------------
+
+test grade-5.1 {50/50 is better than 55/45 and gives 10} -body {
+    list [cardbox::grade::ratio_grade 50 50] \
+        [cardbox::grade::centering_grade 50 50]
+} -result {10 10}
+
+test grade-5.2 {a ratio between two rows takes the lower grade} -body {
+    list [cardbox::grade::ratio_grade 56 44] \
+        [cardbox::grade::ratio_grade 61 39] \
+        [cardbox::grade::ratio_grade 89 11]
+} -result {9 8 4}
+
+test grade-5.3 {the worse axis gives the centering grade} -body {
+    list [cardbox::grade::centering_grade 55 45 60 40] \
+        [cardbox::grade::centering_grade 50 50 65 35] \
+        [cardbox::grade::centering_grade 90 10 50 50]
+} -result {9 8 4}
+
+test grade-5.4 {the worse axis gives the centering ratio} -body {
+    list [cardbox::grade::centering_ratio 55 45 60 40] \
+        [cardbox::grade::centering_ratio 50 50 65 35] \
+        [cardbox::grade::centering_ratio 90 10 50 50]
+} -result {60/40 65/35 90/10}
+
+test grade-5.5 {the order of the borders of an axis does not matter} -body {
+    list [cardbox::grade::centering_ratio 45 55] \
+        [cardbox::grade::centering_grade 40 60] \
+        [cardbox::grade::centering_ratio 45 55 40 60]
+} -result {55/45 9 60/40}
+
+test grade-5.6 {two axes can be lists, and four borders can be one list} -body {
+    list [cardbox::grade::centering_grade {55 45} {60 40}] \
+        [cardbox::grade::centering_ratio {55 45 60 40}] \
+        [cardbox::grade::centering {60 40}]
+} -result {9 60/40 9}
+
+test grade-5.7 {a ratio with a slash gives a grade} -body {
+    list [cardbox::grade::ratio_grade 60/40] \
+        [cardbox::grade::centering_grade 65/35]
+} -result {9 8}
+
+test grade-5.8 {a ratio is rounded to whole percents} -body {
+    list [cardbox::grade::centering_ratio 2 1] \
+        [cardbox::grade::centering_ratio 1 2]
+} -result {67/33 67/33}
+
+test grade-5.9 {the grade uses the exact ratio, not the rounded text} -body {
+    # 901/99 is 90.1/9.9: it shows as 90/10, but it is worse than 90/10.
+    list [cardbox::grade::centering_ratio 901 99] \
+        [cardbox::grade::centering_grade 901 99]
+} -result {90/10 3}
+
+test grade-5.10 {an axis with two zero borders is an error} -body {
+    cardbox::grade::centering_grade 0 0 50 50
+} -returnCodes error -match glob -result {*must not both be zero*}
+
+test grade-5.11 {a negative border is an error} -body {
+    cardbox::grade::centering_ratio -1 50 50 50
+} -returnCodes error -match glob -result {*non-negative*}
+
+test grade-5.12 {a border that is not a number is an error} -body {
+    cardbox::grade::centering_grade 50 wide 50 50
+} -returnCodes error -match glob -result {*non-negative*}
+
+test grade-5.13 {a ratio of zero and a positive border gives 3} -body {
+    list [cardbox::grade::centering_ratio 1 0] \
+        [cardbox::grade::centering_grade 1 0]
+} -result {100/0 3}

@@ -9,6 +9,10 @@
 # value comes from the caller (the price sheet of item 43 will give it);
 # a value in the card record is a value by hand and wins. This file has
 # no host access: the caller gives the cards and the base values.
+#
+# A value is money. The procs add whole cents, so a total has no error of
+# binary fractions, and each value that they return has two decimals:
+# "800.00". This file needs core/grade.tcl for the form of a grade.
 
 namespace eval cardbox::value {
     # The factor of each grade, in half steps from 1 to 10. The table is
@@ -52,13 +56,11 @@ proc cardbox::value::factors {} {
 # an error.
 proc cardbox::value::factor {grade} {
     variable factors
-    if {$grade eq ""} {
+    set canonical [cardbox::grade::normalize $grade]
+    if {$canonical eq ""} {
         return 1
     }
-    if {![regexp {^([1-9]([.][05])?|10([.]0)?)$} $grade]} {
-        error "cardbox::value::factor: bad grade \"$grade\""
-    }
-    return [dict get $factors [format %g $grade]]
+    return [dict get $factors $canonical]
 }
 
 # cardbox::value::estimate base grade
@@ -66,8 +68,7 @@ proc cardbox::value::factor {grade} {
 # Returns the value of a card with no value by hand: the base value times
 # the factor of the grade. A base value is a non-negative number.
 proc cardbox::value::estimate {base grade} {
-    CheckBase $base
-    return [expr {$base * [factor $grade]}]
+    return [Money [EstimateCents $base $grade]]
 }
 
 # cardbox::value::card_value card ?base?
@@ -77,12 +78,7 @@ proc cardbox::value::estimate {base grade} {
 # a dict of base values by card id, or a command prefix that takes the
 # card and returns its base value. An empty base is zero.
 proc cardbox::value::card_value {card {base ""}} {
-    set manual [Field $card value ""]
-    if {$manual ne ""} {
-        CheckManual $manual
-        return $manual
-    }
-    return [estimate [BaseFor $base $card] [Field $card grade ""]]
+    return [Money [CardCents $card $base]]
 }
 
 # cardbox::value::total cards ?base?
@@ -94,13 +90,12 @@ proc cardbox::value::total {cards {base ""}} {
     set sum 0
     foreach card $cards {
         if {[string is double -strict $card]} {
-            set amount $card
+            incr sum [Cents [CheckNumber $card value]]
         } else {
-            set amount [card_value $card $base]
+            incr sum [CardCents $card $base]
         }
-        set sum [expr {$sum + $amount}]
     }
-    return $sum
+    return [Money $sum]
 }
 
 # cardbox::value::by_set cards ?base?
@@ -115,7 +110,10 @@ proc cardbox::value::by_set {cards {base ""}} {
         if {[dict exists $totals $set_name]} {
             set sum [dict get $totals $set_name]
         }
-        dict set totals $set_name [expr {$sum + [card_value $card $base]}]
+        dict set totals $set_name [expr {$sum + [CardCents $card $base]}]
+    }
+    dict for {set_name sum} $totals {
+        dict set totals $set_name [Money $sum]
     }
     return $totals
 }
@@ -128,13 +126,38 @@ proc cardbox::value::set_total {set_name cards {base ""}} {
     set sum 0
     foreach card $cards {
         if {[Field $card set ""] eq $set_name} {
-            set sum [expr {$sum + [card_value $card $base]}]
+            incr sum [CardCents $card $base]
         }
     }
-    return $sum
+    return [Money $sum]
 }
 
 # --- private helpers -------------------------------------------------------
+
+# The value of a card in whole cents: the value by hand, or the estimate.
+proc cardbox::value::CardCents {card base} {
+    set manual [Field $card value ""]
+    if {$manual ne ""} {
+        return [Cents [CheckManual $manual]]
+    }
+    return [EstimateCents [BaseFor $base $card] [Field $card grade ""]]
+}
+
+# The base value times the factor of the grade, in whole cents.
+proc cardbox::value::EstimateCents {base grade} {
+    set factor [factor $grade]
+    return [expr {wide(round([Cents [CheckBase $base]] * $factor))}]
+}
+
+# A non-negative amount in whole cents. A third decimal rounds.
+proc cardbox::value::Cents {amount} {
+    return [expr {wide(round($amount * 100.0))}]
+}
+
+# The text of an amount of whole cents, with two decimals.
+proc cardbox::value::Money {cents} {
+    return [format %d.%02d [expr {$cents / 100}] [expr {$cents % 100}]]
+}
 
 # The value of a field, or a default when the card does not have it.
 proc cardbox::value::Field {card field default} {

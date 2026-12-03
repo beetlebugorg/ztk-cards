@@ -2,6 +2,7 @@
 # ztcl test gives tcltest; there is no `package require`.
 # Each name is invented. No real player and no real team is used.
 source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core grade.tcl]
 source [file join [file dirname [info script]] .. .. core value.tcl]
 
 # A valid card with the three required fields. The names are invented.
@@ -61,19 +62,19 @@ test value-1.8 {a grade that is not a number is an error} -body {
 
 test value-2.1 {the value is the base value times the factor} -body {
     list [cardbox::value::estimate 100 10] [cardbox::value::estimate 100 1]
-} -result {800 20.0}
+} -result {800.00 20.00}
 
 test value-2.2 {a base value with decimals keeps its decimals} -body {
     cardbox::value::estimate 12.50 10
-} -result 100.0
+} -result 100.00
 
 test value-2.3 {a card with no grade keeps the base value} -body {
     cardbox::value::estimate 25 ""
-} -result 25
+} -result 25.00
 
 test value-2.4 {the value by grade has a fixed value} -body {
     cardbox::value::estimate 19.95 8.5
-} -result 79.8
+} -result 79.80
 
 test value-2.5 {a negative base value is an error} -body {
     cardbox::value::estimate -1 8
@@ -95,42 +96,42 @@ test value-3.1 {a value by hand wins over the base value and the grade} -body {
 
 test value-3.2 {a value by hand of zero wins} -body {
     cardbox::value::card_value [value_test_card grade 10 value 0] 100
-} -result 0
+} -result 0.00
 
 test value-3.3 {no value by hand gives the base value times the factor} -body {
     cardbox::value::card_value [value_test_card grade 10] 100
-} -result 800
+} -result 800.00
 
 test value-3.4 {no grade gives the base value} -body {
     cardbox::value::card_value [value_test_card] 100
-} -result 100
+} -result 100.00
 
 test value-3.5 {no value by hand and no base gives zero} -body {
     cardbox::value::card_value [value_test_card grade 10]
-} -result 0
+} -result 0.00
 
 test value-3.6 {a partial card has the defaults of the model} -body {
     cardbox::value::card_value {player "Tavi Rook"}
-} -result 0
+} -result 0.00
 
 test value-3.7 {a dict gives the base value by card id} -body {
     set card [value_test_card id c1 grade 10]
     cardbox::value::card_value $card {c1 100 c2 50}
-} -result 800
+} -result 800.00
 
 test value-3.8 {a card id that is not in the dict has base zero} -body {
     set card [value_test_card id c3 grade 10]
     cardbox::value::card_value $card {c1 100 c2 50}
-} -result 0
+} -result 0.00
 
 test value-3.9 {a command gives the base value of a card} -body {
     cardbox::value::card_value [value_test_card grade 10] value_base_for_card
-} -result 800
+} -result 800.00
 
 test value-3.10 {a command sees the card} -body {
     set card [value_test_card player "Ñelo Brávik" grade 1]
     cardbox::value::card_value $card value_base_for_card
-} -result 10.0
+} -result 10.00
 
 test value-3.11 {a bad value by hand is an error} -body {
     cardbox::value::card_value [value_test_card value -1]
@@ -142,13 +143,13 @@ test value-3.12 {card_value is stable and leaves the card as it is} -body {
     set second [cardbox::value::card_value $card 40]
     list [string equal $first $second] \
         [string equal $card [value_test_card grade 8.5]] $first
-} -result {1 1 160}
+} -result {1 1 160.00}
 
 # --- the total of a collection ---------------------------------------------
 
 test value-4.1 {the total of no cards is zero} -body {
     cardbox::value::total {}
-} -result 0
+} -result 0.00
 
 test value-4.2 {the total adds the values by hand} -body {
     set cards [list [value_test_card value 10] [value_test_card value 20.50] \
@@ -159,19 +160,19 @@ test value-4.2 {the total adds the values by hand} -body {
 test value-4.3 {the total adds the values by grade and the base value} -body {
     set cards [list [value_test_card grade 10] [value_test_card grade 1] [value_test_card]]
     cardbox::value::total $cards 100
-} -result 920.0
+} -result 920.00
 
 test value-4.4 {a value by hand wins in the total} -body {
     set cards [list [value_test_card grade 10] \
         [value_test_card player "Ñelo Brávik" grade 5 value 42.50]]
     cardbox::value::total $cards 100
-} -result 842.5
+} -result 842.50
 
 test value-4.5 {the total takes a command base for each card} -body {
     set cards [list [value_test_card grade 10] \
         [value_test_card player "Ñelo Brávik" grade 1]]
     cardbox::value::total $cards value_base_for_card
-} -result 810.0
+} -result 810.00
 
 test value-4.6 {the total takes values that the caller has already} -body {
     cardbox::value::total {10 20.50 0.25}
@@ -184,7 +185,7 @@ test value-4.7 {the total is stable and leaves the cards as they are} -body {
     list [string equal $first $second] \
         [string equal $cards [list [value_test_card grade 9] [value_test_card grade 8 value 5]]] \
         $first
-} -result {1 1 105}
+} -result {1 1 105.00}
 
 # --- the total of each set -------------------------------------------------
 
@@ -197,19 +198,19 @@ test value-5.2 {each set has its total, in the order of first appearance} -body 
         [value_test_card player "Ñelo Brávik" set "Lámpagos 1987" grade 5 value 42.50] \
         [value_test_card grade 1]]
     cardbox::value::by_set $cards 100
-} -result {{Lanterns 1987} 820.0 {Lámpagos 1987} 42.5}
+} -result {{Lanterns 1987} 820.00 {Lámpagos 1987} 42.50}
 
 test value-5.3 {a set name outside ASCII is a key of the totals} -body {
     set totals [cardbox::value::by_set \
         [list [value_test_card set "Ñandúes 1987" grade 10]] 100]
     list [dict get $totals "Ñandúes 1987"] [dict size $totals]
-} -result {800 1}
+} -result {800.00 1}
 
 test value-5.4 {the order of the sets is the order of the cards} -body {
     set cards [list [value_test_card set "Zetas 1987" grade 10] \
         [value_test_card set "Alphas 1987" grade 1]]
     cardbox::value::by_set $cards 100
-} -result {{Zetas 1987} 800 {Alphas 1987} 20.0}
+} -result {{Zetas 1987} 800.00 {Alphas 1987} 20.00}
 
 test value-5.5 {by_set is stable and leaves the cards as they are} -body {
     set cards [list [value_test_card grade 10] [value_test_card set "Lámpagos 1987" value 5]]
@@ -226,11 +227,11 @@ test value-5.6 {set_total gives the total of one set only} -body {
         [value_test_card grade 1]]
     list [cardbox::value::set_total "Lanterns 1987" $cards 100] \
         [cardbox::value::set_total "Lámpagos 1987" $cards 100]
-} -result {820.0 42.5}
+} -result {820.00 42.50}
 
 test value-5.7 {a set with no card has total zero} -body {
     cardbox::value::set_total "Nowhere 1987" [list [value_test_card grade 10]] 100
-} -result 0
+} -result 0.00
 
 test value-5.8 {set_total matches the value of by_set for a set} -body {
     set cards [list [value_test_card grade 10] [value_test_card grade 1] \
@@ -238,4 +239,24 @@ test value-5.8 {set_total matches the value of by_set for a set} -body {
     set totals [cardbox::value::by_set $cards 100]
     list [cardbox::value::set_total "Lanterns 1987" $cards 100] \
         [dict get $totals "Lanterns 1987"]
-} -result {820.0 820.0}
+} -result {820.00 820.00}
+
+# --- money -----------------------------------------------------------------
+
+test value-6.1 {a total of cents has no error of binary fractions} -body {
+    set cards [list [value_test_card value 0.1] [value_test_card value 0.2]]
+    list [cardbox::value::total $cards] [cardbox::value::total {0.1 0.2}]
+} -result {0.30 0.30}
+
+test value-6.2 {a third decimal rounds to a cent} -body {
+    list [cardbox::value::card_value [value_test_card value 0.125]] \
+        [cardbox::value::estimate 0.33 1.5]
+} -result {0.13 0.08}
+
+test value-6.3 {a negative amount in the total is an error} -body {
+    cardbox::value::total {10 -5}
+} -returnCodes error -match glob -result {*non-negative number*}
+
+test value-6.4 {a grade of the card with .0 has the factor of the short form} -body {
+    cardbox::value::card_value [list player "Tavi Rook" grade 9.0] 10
+} -result 50.00

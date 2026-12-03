@@ -1,0 +1,358 @@
+# Tests of core/filter.tcl (docs/dev/spec.md, section 12, item 6).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented.  No real player, team, or league is used.
+# The 30 query cases are filter-1.1 to filter-1.30.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core filter.tcl]
+
+proc test_card {args} {
+    cardbox::model::new {*}$args
+}
+
+# The ids of the cards, in their order.
+proc ids {cards} {
+    set out {}
+    foreach card $cards {
+        lappend out [dict get $card id]
+    }
+    return $out
+}
+
+# The ids of the cards that the query selects from the fixture.
+proc query_ids {query} {
+    ids [cardbox::filter::select $::cards $query]
+}
+
+# Eight invented cards.  c1 and c7 have the same number, year, grade, and
+# value; c2 and c8 have the same.  c5 has no year, grade, value, or team.
+set ::cards [list \
+    [test_card id c1 player "Tavi Rook" team "Bramblewick Foxes" year 1987 \
+        set "Lanterns 1987" number 7 grade 8.5 corners 9 edges 8.5 surface 9 \
+        centering 8 gradedBy "North Pier" value 42.50 want 1 \
+        notes "First card. A keeper." photoFront c1-front.jpg photoBack ""] \
+    [test_card id c2 player "Bex Hollow" team "Bramblewick Herons" year 1990 \
+        set "Lanterns 1990" number 12 grade 9 value 100 want 0 \
+        notes "" photoFront "" photoBack ""] \
+    [test_card id c3 player "Ñelo Brávik" team "Dunmore Otters" year 1985 \
+        set "Harbor 1985" number 3 grade 10 value 250.75 want 1 \
+        notes "Spanish card" photoFront c3-front.jpg photoBack c3-back.jpg] \
+    [test_card id c4 player "Mira Voss" team "Bramblewick Herons" year 1989 \
+        set "Lanterns 1989" number 21 grade 7.5 value 12 want 0 \
+        notes "Trade bait" photoFront "" photoBack c4-back.jpg] \
+    [test_card id c5 player "Oren Pike" team "" year "" set "Comets 2001" \
+        number 5 grade "" value "" want 0 notes "" photoFront "" photoBack ""] \
+    [test_card id c6 player "Junie Vale" team "Tarnwick Comets" year 1994 \
+        set "Harbor 1994" number 9 grade 8 value 30 want 1 \
+        notes "Rookie year" photoFront c6-front.jpg photoBack ""] \
+    [test_card id c7 player "Cato Wren" team "Dunmore Otters" year 1987 \
+        set "Lanterns 1987" number 7 grade 8.5 value 42.50 want 0 \
+        notes "First card. A keeper." photoFront "" photoBack ""] \
+    [test_card id c8 player "Ilsa Quill" team "Bramblewick Herons" year 1990 \
+        set "Lanterns 1990" number 12 grade 9 value 100 want 1 \
+        notes "" photoFront c8-front.jpg photoBack c8-back.jpg]]
+
+# --- the 30 query cases ----------------------------------------------------
+
+test filter-1.1 {an empty query matches each card} -body {
+    query_ids {}
+} -result {c1 c2 c3 c4 c5 c6 c7 c8}
+
+test filter-1.2 {a word matches a part of the team, any case} -body {
+    query_ids herons
+} -result {c2 c4 c8}
+
+test filter-1.3 {a word matches the player, any case} -body {
+    query_ids TAVI
+} -result {c1}
+
+test filter-1.4 {a word matches the notes} -body {
+    query_ids keeper
+} -result {c1 c7}
+
+test filter-1.5 {a word matches the set} -body {
+    query_ids lanterns
+} -result {c1 c2 c4 c7 c8}
+
+test filter-1.6 {a word of digits matches the set, not the year field} -body {
+    query_ids 1987
+} -result {c1 c7}
+
+test filter-1.7 {two words must both match} -body {
+    query_ids {herons 1990}
+} -result {c2 c8}
+
+test filter-1.8 {two words can match different fields} -body {
+    query_ids {otter keeper}
+} -result {c7}
+
+test filter-1.9 {a word with no card gives an empty list} -body {
+    query_ids zzz
+} -result {}
+
+test filter-1.10 {key:value matches a part of a text field} -body {
+    query_ids team:Herons
+} -result {c2 c4 c8}
+
+test filter-1.11 {key:value is without regard to case} -body {
+    query_ids team:herons
+} -result {c2 c4 c8}
+
+test filter-1.12 {player:value matches a part of the player} -body {
+    query_ids player:Tavi
+} -result {c1}
+
+test filter-1.13 {quotes group a value with spaces} -body {
+    query_ids {set:"Lanterns 1987"}
+} -result {c1 c7}
+
+test filter-1.14 {text outside ASCII matches} -body {
+    query_ids {player:"Ñelo Brávik"}
+} -result {c3}
+
+test filter-1.15 {notes:value matches a part of the notes} -body {
+    query_ids notes:trade
+} -result {c4}
+
+test filter-1.16 {gradedby:value matches a part of the graded-by text} -body {
+    query_ids gradedby:pier
+} -result {c1}
+
+test filter-1.17 {year:value is numeric equality} -body {
+    query_ids year:1987
+} -result {c1 c7}
+
+test filter-1.18 {year<value leaves out the cards with no year} -body {
+    query_ids year<1990
+} -result {c1 c3 c4 c7}
+
+test filter-1.19 {year<=value includes the year} -body {
+    query_ids year<=1987
+} -result {c1 c3 c7}
+
+test filter-1.20 {year>value is strict} -body {
+    query_ids year>1987
+} -result {c2 c4 c6 c8}
+
+test filter-1.21 {year>=value includes the year} -body {
+    query_ids year>=1990
+} -result {c2 c6 c8}
+
+test filter-1.22 {grade>=value leaves out the cards with no grade} -body {
+    query_ids grade>=8
+} -result {c1 c2 c3 c6 c7 c8}
+
+test filter-1.23 {grade<value is strict and leaves out no grade} -body {
+    query_ids grade<8
+} -result {c4}
+
+test filter-1.24 {grade=value is numeric equality} -body {
+    query_ids grade=8.5
+} -result {c1 c7}
+
+test filter-1.25 {grade!=value leaves out the cards with no grade} -body {
+    query_ids grade!=8.5
+} -result {c2 c3 c4 c6 c8}
+
+test filter-1.26 {value>number compares the values} -body {
+    query_ids value>40
+} -result {c1 c2 c3 c7 c8}
+
+test filter-1.27 {number=value compares the card numbers} -body {
+    query_ids number=7
+} -result {c1 c7}
+
+test filter-1.28 {want matches the wanted cards} -body {
+    query_ids want
+} -result {c1 c3 c6 c8}
+
+test filter-1.29 {want:no matches the cards that are not wanted} -body {
+    query_ids want:no
+} -result {c2 c4 c5 c7}
+
+test filter-1.30 {the example of section 4: team, grade, and want} -body {
+    query_ids {team:Herons grade>=8 want}
+} -result {c8}
+
+# --- more query forms ------------------------------------------------------
+
+test filter-2.1 {photo matches a front or a back photo} -body {
+    query_ids photo
+} -result {c1 c3 c4 c6 c8}
+
+test filter-2.2 {photo:front matches a front photo} -body {
+    query_ids photo:front
+} -result {c1 c3 c6 c8}
+
+test filter-2.3 {photo:back matches a back photo} -body {
+    query_ids photo:back
+} -result {c3 c4 c8}
+
+test filter-2.4 {photo:none matches no photo} -body {
+    query_ids photo:none
+} -result {c2 c5 c7}
+
+test filter-2.5 {two comparisons are both applied} -body {
+    query_ids {grade>=8 year<1990}
+} -result {c1 c3 c7}
+
+test filter-2.6 {a flag and a photo value are both applied} -body {
+    query_ids {want:true photo:back}
+} -result {c3 c8}
+
+test filter-2.7 {photo:yes is photo:any, and photo:no is photo:none} -body {
+    list [query_ids photo:yes] [query_ids photo:no]
+} -result {{c1 c3 c4 c6 c8} {c2 c5 c7}}
+
+test filter-2.8 {a word outside ASCII matches, any case} -body {
+    query_ids ÑELO
+} -result {c3}
+
+# --- sort ------------------------------------------------------------------
+
+test filter-3.1 {number sorts by number, low first} -body {
+    ids [cardbox::filter::sort $::cards number]
+} -result {c3 c5 c1 c7 c6 c2 c8 c4}
+
+test filter-3.2 {number sorts high first with desc} -body {
+    ids [cardbox::filter::sort $::cards number desc]
+} -result {c4 c2 c8 c6 c1 c7 c5 c3}
+
+test filter-3.3 {year sorts low first and a missing year goes last} -body {
+    ids [cardbox::filter::sort $::cards year]
+} -result {c3 c1 c7 c4 c2 c8 c6 c5}
+
+test filter-3.4 {a missing year goes last with desc too} -body {
+    ids [cardbox::filter::sort $::cards year desc]
+} -result {c6 c2 c8 c4 c1 c7 c3 c5}
+
+test filter-3.5 {grade sorts high first with desc, and a missing grade goes last} -body {
+    ids [cardbox::filter::sort $::cards grade desc]
+} -result {c3 c2 c8 c1 c7 c6 c4 c5}
+
+test filter-3.6 {value sorts low first, and a missing value goes last} -body {
+    ids [cardbox::filter::sort $::cards value]
+} -result {c4 c6 c1 c7 c2 c8 c3 c5}
+
+test filter-3.7 {the sort is stable for equal values} -body {
+    set sorted [cardbox::filter::sort $::cards grade]
+    ids $sorted
+} -result {c4 c6 c1 c7 c2 c8 c3 c5}
+
+test filter-3.8 {a sort key is without regard to case} -body {
+    ids [cardbox::filter::sort $::cards YEAR]
+} -result {c3 c1 c7 c4 c2 c8 c6 c5}
+
+test filter-3.9 {ascending and descending are directions} -body {
+    list [ids [cardbox::filter::sort $::cards number ascending]] \
+        [ids [cardbox::filter::sort $::cards number descending]]
+} -result {{c3 c5 c1 c7 c6 c2 c8 c4} {c4 c2 c8 c6 c1 c7 c5 c3}}
+
+test filter-3.10 {sorting an empty list gives an empty list} -body {
+    cardbox::filter::sort {} year
+} -result {}
+
+test filter-3.11 {find filters and sorts} -body {
+    ids [cardbox::filter::find $::cards want year]
+} -result {c3 c1 c8 c6}
+
+test filter-3.12 {find with no sort key keeps the order of the cards} -body {
+    ids [cardbox::filter::find $::cards want]
+} -result {c1 c3 c6 c8}
+
+# --- parse and the API -----------------------------------------------------
+
+test filter-4.1 {parse of an empty query has no clause} -body {
+    dict get [cardbox::filter::parse {}] clauses
+} -result {}
+
+test filter-4.2 {parse gives a clause of each kind} -body {
+    set parsed [cardbox::filter::parse {team:Herons grade>=8 want photo}]
+    set kinds {}
+    foreach clause [dict get $parsed clauses] {
+        lappend kinds [dict get $clause kind]
+    }
+    set kinds
+} -result {string number flag flag}
+
+test filter-4.3 {matches and select take a parsed query} -body {
+    set parsed [cardbox::filter::parse {team:Herons grade>=8}]
+    list [cardbox::filter::matches [lindex $::cards 1] $parsed] \
+        [ids [cardbox::filter::select $::cards $parsed]]
+} -result {1 {c2 c8}}
+
+test filter-4.4 {matches takes a query string for one card} -body {
+    list [cardbox::filter::matches [lindex $::cards 0] {team:Foxes want}] \
+        [cardbox::filter::matches [lindex $::cards 0] {team:Herons}]
+} -result {1 0}
+
+test filter-4.5 {select keeps the order of the cards} -body {
+    ids [cardbox::filter::select $::cards {grade>=8}]
+} -result {c1 c2 c3 c6 c7 c8}
+
+test filter-4.6 {a query with a quoted value is one clause} -body {
+    llength [dict get [cardbox::filter::parse {set:"Lanterns 1987"}] clauses]
+} -result 1
+
+test filter-4.7 {parse is stable: the same text gives the same query} -body {
+    set query {team:Herons grade>=8 want}
+    string equal [cardbox::filter::parse $query] [cardbox::filter::parse $query]
+} -result 1
+
+test filter-4.8 {a parsed query is the fixed point of ParseQuery} -body {
+    set parsed [cardbox::filter::parse {team:Herons}]
+    string equal $parsed [cardbox::filter::ParseQuery $parsed]
+} -result 1
+
+# --- bad queries -----------------------------------------------------------
+
+test filter-5.1 {an unknown field is an error} -body {
+    cardbox::filter::parse {bogus:1}
+} -returnCodes error -match glob -result {*unknown field*}
+
+test filter-5.2 {a key with no value is an error} -body {
+    cardbox::filter::parse {team:}
+} -returnCodes error -match glob -result {*needs a value*}
+
+test filter-5.3 {a comparison with no number is an error} -body {
+    cardbox::filter::parse {grade>=}
+} -returnCodes error -match glob -result {*needs a number*}
+
+test filter-5.4 {a comparison value must be a number} -body {
+    cardbox::filter::parse {grade>=eight}
+} -returnCodes error -match glob -result {*not a number*}
+
+test filter-5.5 {a number field value must be a number} -body {
+    cardbox::filter::parse {year:nineteen}
+} -returnCodes error -match glob -result {*not a number*}
+
+test filter-5.6 {a text field takes : and not a comparison} -body {
+    cardbox::filter::parse {team>=2}
+} -returnCodes error -match glob -result {*takes :*}
+
+test filter-5.7 {want takes yes or no} -body {
+    cardbox::filter::parse {want:maybe}
+} -returnCodes error -match glob -result {*want takes yes or no*}
+
+test filter-5.8 {photo takes any, none, front, or back} -body {
+    cardbox::filter::parse {photo:middle}
+} -returnCodes error -match glob -result {*photo takes any*}
+
+test filter-5.9 {a quote must close} -body {
+    cardbox::filter::parse {set:"Lanterns 1987}
+} -returnCodes error -match glob -result {*quote*}
+
+test filter-5.10 {a query may not end with a backslash} -body {
+    cardbox::filter::parse "team:Herons\\"
+} -returnCodes error -match glob -result {*backslash*}
+
+test filter-5.11 {a bad comparison operator is an error} -body {
+    cardbox::filter::parse {grade>>8}
+} -returnCodes error -match glob -result {*not a number*}
+
+test filter-5.12 {an unknown sort key is an error} -body {
+    cardbox::filter::sort $::cards player
+} -returnCodes error -match glob -result {*unknown sort key*}
+
+test filter-5.13 {a bad direction is an error} -body {
+    cardbox::filter::sort $::cards year sideways
+} -returnCodes error -match glob -result {*direction*}

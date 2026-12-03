@@ -51,7 +51,7 @@ The docs site comes with items 49 to 56: the API map, install, a tutorial, guide
 
 ## Status
 
-Cardbox is in its first work items. The repository has the repo file set, the project and its start, the folder READMEs, and these parts of `core/`: the card model, the grade, the value, and the filter. `ui/app.tcl` is a stub, and the CLI does not exist yet. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, the sample data, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
+Cardbox is in its first work items. The repository has the repo file set, the project and its start, the folder READMEs, and these parts of `core/`: the card model, the grade, the value, the filter, and CSV and JSON in and out. `ui/app.tcl` is a stub, and the CLI does not exist yet. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, the sample data, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
 
 ## Contributing
 

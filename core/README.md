@@ -19,12 +19,13 @@ The model, the rules, the store, and import and export. This folder has no UI. T
 | `checklist.tcl` | 11 | The PDF checklist. |
 | `prices.tcl` | 43 | The price sheet. It is off until the user types a URL. |
 
-Today the folder has `model.tcl`, `grade.tcl`, `value.tcl`, and `filter.tcl`. Each other file comes with its item.
+Today the folder has `model.tcl`, `grade.tcl`, `value.tcl`, `filter.tcl`, `csvio.tcl`, and `jsonio.tcl`. Each other file comes with its item.
 
 ## Rules
 
 - The model and the rules call no Tk, no clock, no file, and no random. A caller gives the time and the seed of an id.
-- `store.tcl`, `paths.tcl`, `csvio.tcl`, `jsonio.tcl`, `checklist.tcl`, and `prices.tcl` are the host edge. A caller gives them the folder, the channel, or the URL.
+- `store.tcl`, `paths.tcl`, `checklist.tcl`, and `prices.tcl` are the host edge. A caller gives them the folder, the channel, or the URL.
+- `csvio.tcl` and `jsonio.tcl` convert text. A caller gives them the text, and reads and writes the channel.
 - Each file that shows an API starts with the header `What this shows`, `APIs`, `Platforms`, and the SPDX line for MIT.
 - A test of each file is in `tests/core/` and runs with `ztcl test`.
 - A test uses made-up names. A text input gets a test with text outside ASCII. An id gets one fixed value and a test that runs it twice.

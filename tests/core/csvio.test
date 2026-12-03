@@ -1,0 +1,221 @@
+# Tests of core/csvio.tcl (docs/dev/spec.md, section 12, item 9).
+# ztcl test gives tcltest. The test data files are read as text; the core
+# under test gets the text, not a channel. Each name is invented.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core csvio.tcl]
+
+# A valid card with the three required fields. The names are invented.
+proc csv_test_card {args} {
+    cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7 {*}$args
+}
+
+# The text of a test data file. The caller gives the text to the core.
+proc csv_fixture {name} {
+    set path [file join [file dirname [info script]] .. data $name]
+    set channel [open $path r]
+    fconfigure $channel -encoding utf-8 -translation lf
+    set text [read $channel]
+    close $channel
+    return $text
+}
+
+# The error of a parse, or the empty string when there is no error.
+proc csv_error {text} {
+    if {[catch {cardbox::csvio::parse $text} message]} {
+        return $message
+    }
+    return ""
+}
+
+# --- the columns and the fixtures ------------------------------------------
+
+test csvio-1.1 {the columns are the fields of the model, in its order} -body {
+    cardbox::csvio::columns
+} -result {id player team year set number grade corners edges surface centering gradedBy value want notes photoFront photoBack}
+
+test csvio-1.2 {the columns are the fields that a card has} -body {
+    expr {[cardbox::csvio::columns] eq [cardbox::model::fields]}
+} -result 1
+
+test csvio-1.3 {parse reads the two cards of the CSV fixture} -body {
+    set cards [cardbox::csvio::parse [csv_fixture cards.csv]]
+    list [llength $cards] [dict get [lindex $cards 0] id] \
+        [dict get [lindex $cards 1] id]
+} -result {2 c1-abc c2-def}
+
+test csvio-1.4 {the first fixture card has each value} -body {
+    set card [lindex [cardbox::csvio::parse [csv_fixture cards.csv]] 0]
+    list [dict get $card player] [dict get $card team] [dict get $card year] \
+        [dict get $card set] [dict get $card number] [dict get $card grade] \
+        [dict get $card corners] [dict get $card edges] [dict get $card surface] \
+        [dict get $card centering] [dict get $card gradedBy] \
+        [dict get $card value] [dict get $card want] [dict get $card notes] \
+        [dict get $card photoFront] [dict get $card photoBack]
+} -result {{Tavi Rook} {Bramblewick Foxes} 1987 {Lanterns 1987} 7 8.5 9 8.5 9 8 {By hand} 42.50 1 {First line, with comma.} c1-abc-front.jpg {}}
+
+test csvio-1.5 {the second fixture card keeps its quotes, and want is 0} -body {
+    set card [lindex [cardbox::csvio::parse [csv_fixture cards.csv]] 1]
+    list [dict get $card player] [dict get $card team] [dict get $card grade] \
+        [dict get $card want] [dict get $card notes]
+} -result {{Ñelo Brávik} {} {} 0 {He said "hello".}}
+
+test csvio-1.6 {the CSV fixture is exactly what serialize writes} -body {
+    set cards [cardbox::csvio::parse [csv_fixture cards.csv]]
+    string equal [cardbox::csvio::serialize $cards] \
+        [string trimright [csv_fixture cards.csv] "\n"]
+} -result 1
+
+# --- the header ------------------------------------------------------------
+
+test csvio-2.1 {the columns can be in any order, and a missing field has its default} -body {
+    set card [lindex [cardbox::csvio::parse "number,player,set\n7,Tavi Rook,Lanterns 1987\n"] 0]
+    list [dict get $card player] [dict get $card set] [dict get $card number] \
+        [dict get $card team] [dict get $card want]
+} -result {{Tavi Rook} {Lanterns 1987} 7 {} 0}
+
+test csvio-2.2 {blank lines before and after the rows are skipped} -body {
+    set text "\n  \nplayer,set,number\nTavi Rook,Lanterns 1987,7\n\n"
+    set cards [cardbox::csvio::parse $text]
+    list [llength $cards] [dict get [lindex $cards 0] player]
+} -result {1 {Tavi Rook}}
+
+test csvio-2.3 {an empty text has no card} -body {
+    cardbox::csvio::parse ""
+} -result {}
+
+test csvio-2.4 {a header with no row has no card} -body {
+    cardbox::csvio::parse "player,set,number\n"
+} -result {}
+
+test csvio-2.5 {a byte order mark is not part of the first column} -body {
+    set card [lindex [cardbox::csvio::parse "\ufeffplayer,set,number\nTavi Rook,Lanterns 1987,7\n"] 0]
+    dict get $card player
+} -result {Tavi Rook}
+
+test csvio-2.6 {an unknown column is an error of the header line} -body {
+    csv_error "player,set,number,plyaer\nTavi Rook,Lanterns 1987,7,X\n"
+} -result {line 1: unknown column "plyaer"}
+
+test csvio-2.7 {a duplicate column is an error} -body {
+    csv_error "player,set,number,player\nTavi Rook,Lanterns 1987,7,Tavi\n"
+} -result {line 1: duplicate column "player"}
+
+test csvio-2.8 {each required column must be there} -body {
+    csv_error "player,set\nTavi Rook,Lanterns 1987\n"
+} -result {line 1: the header has no "number" column}
+
+test csvio-2.9 {an empty column name is an error} -body {
+    csv_error "player,,number\nTavi Rook,Lanterns 1987,7\n"
+} -result {line 1: the header has an empty column name}
+
+# --- the rows --------------------------------------------------------------
+
+test csvio-3.1 {CRLF line ends are accepted} -body {
+    set card [lindex [cardbox::csvio::parse \
+        "player,set,number,team\r\nTavi Rook,Lanterns 1987,7,Bramblewick Foxes\r\n"] 0]
+    list [dict get $card player] [dict get $card team]
+} -result {{Tavi Rook} {Bramblewick Foxes}}
+
+test csvio-3.2 {a quoted field can hold a comma, a quote, and lines} -body {
+    set text "player,set,number,notes\n\"Rook, Tavi\",Lanterns 1987,7,\"He said \"\"hello\"\".\nSecond line.\"\n"
+    set card [lindex [cardbox::csvio::parse $text] 0]
+    list [dict get $card player] [dict get $card notes]
+} -result {{Rook, Tavi} {He said "hello".
+Second line.}}
+
+test csvio-3.3 {a quoted field can hold CRLF, and the line count is right} -body {
+    set text "player,set,number,notes\n\"Tavi Rook\",Lanterns 1987,7,\"first\r\nsecond\"\n"
+    set cards [cardbox::csvio::parse $text]
+    list [llength $cards] [dict get [lindex $cards 0] notes]
+} -result [list 1 "first\r\nsecond"]
+
+test csvio-3.4 {a row with too few fields is an error with its line} -body {
+    csv_error "player,set,number\nTavi Rook,Lanterns 1987\n"
+} -result {line 2: 2 fields, but the header has 3}
+
+test csvio-3.5 {the line of a bad row counts the lines before it} -body {
+    csv_error "player,set,number\nTavi Rook,Lanterns 1987,7\n\nÑelo Brávik,Comets 1994\n"
+} -result {line 4: 2 fields, but the header has 3}
+
+test csvio-3.6 {an invalid card is an error with its line and fields} -body {
+    csv_error "player,set,number\n,Lanterns 1987,\n"
+} -result {line 2: player: The player is required.; number: The number is required.}
+
+test csvio-3.7 {normalize runs before validation, so 9.0 and yes are canonical} -body {
+    set card [lindex [cardbox::csvio::parse \
+        "player,set,number,grade,want\nTavi Rook,Lanterns 1987,7,9.0,yes\n"] 0]
+    list [dict get $card grade] [dict get $card want]
+} -result {9 1}
+
+test csvio-3.8 {a quote in an unquoted field is an error} -body {
+    csv_error "player,set,number\nTavi\"Rook,Lanterns 1987,7\n"
+} -result {line 2: a quote is in an unquoted field}
+
+test csvio-3.9 {a quoted field must end} -body {
+    csv_error "player,set,number\n\"Tavi Rook,Lanterns 1987,7\n"
+} -result {line 2: a quoted field does not end}
+
+test csvio-3.10 {a character after a closing quote is an error} -body {
+    csv_error "player,set,number\n\"Tavi Rook\"x,Lanterns 1987,7\n"
+} -result {line 2: a character follows a closing quote}
+
+test csvio-3.11 {a quoted empty row is a row, not a blank line} -body {
+    csv_error "player,set,number\n\"\"\n"
+} -result {line 2: 1 fields, but the header has 3}
+
+test csvio-3.12 {the line of a row counts the lines of a quoted field} -body {
+    set text "player,set,number,notes\n\"Tavi Rook\",Lanterns 1987,7,\"first\nsecond\"\n,Comets 1994,12\n"
+    csv_error $text
+} -result {line 4: 3 fields, but the header has 4}
+
+# --- serialize -------------------------------------------------------------
+
+test csvio-4.1 {serialize of no card is the header} -body {
+    cardbox::csvio::serialize {}
+} -result {id,player,team,year,set,number,grade,corners,edges,surface,centering,gradedBy,value,want,notes,photoFront,photoBack}
+
+test csvio-4.2 {serialize writes the fields of one card in the column order} -body {
+    cardbox::csvio::serialize [list [csv_test_card]]
+} -result {id,player,team,year,set,number,grade,corners,edges,surface,centering,gradedBy,value,want,notes,photoFront,photoBack
+,Tavi Rook,,,Lanterns 1987,7,,,,,,,,0,,,}
+
+test csvio-4.3 {serialize quotes a comma, a quote, a line break, and end spaces} -body {
+    set card [csv_test_card notes "  a,b\n\"c\"  "]
+    set text [cardbox::csvio::serialize [list $card]]
+    # The notes field has a comma, a quote, a line break, and end spaces.
+    expr {[string first "\"  a,b\n\"\"c\"\"  \"" $text] >= 0}
+} -result 1
+
+test csvio-4.4 {serialize keeps a name outside ASCII} -body {
+    set card [csv_test_card player "Ñelo Brávik"]
+    string match "*Ñelo Brávik*" [cardbox::csvio::serialize [list $card]]
+} -result 1
+
+test csvio-4.5 {serialize rejects an invalid card and names its position} -body {
+    set bad [cardbox::model::new player "" set "" number ""]
+    list [catch {cardbox::csvio::serialize [list [csv_test_card] $bad]} message] $message
+} -result {1 {card 2: player: The player is required.; set: The set is required.; number: The number is required.}}
+
+test csvio-4.6 {an id of a card shows in the error of serialize} -body {
+    set bad [csv_test_card id c1-abc player ""]
+    list [catch {cardbox::csvio::serialize [list $bad]} message] $message
+} -result {1 {card 1 (c1-abc): player: The player is required.}}
+
+# --- fixed points ----------------------------------------------------------
+
+test csvio-5.1 {parse after serialize gives the same cards} -body {
+    set cards [cardbox::csvio::parse [csv_fixture cards.csv]]
+    set again [cardbox::csvio::parse [cardbox::csvio::serialize $cards]]
+    string equal $again $cards
+} -result 1
+
+test csvio-5.2 {serialize is stable: a second run gives the same text} -body {
+    set cards [cardbox::csvio::parse [csv_fixture cards.csv]]
+    set once [cardbox::csvio::serialize $cards]
+    string equal [cardbox::csvio::serialize [cardbox::csvio::parse $once]] $once
+} -result 1
+
+test csvio-5.3 {normalize of a parsed card is stable} -body {
+    set card [lindex [cardbox::csvio::parse [csv_fixture cards.csv]] 0]
+    string equal $card [cardbox::model::normalize $card]
+} -result 1

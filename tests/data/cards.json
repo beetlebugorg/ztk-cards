@@ -1,0 +1,40 @@
+[
+  {
+    "id": "c1-abc",
+    "player": "Tavi Rook",
+    "team": "Bramblewick Foxes",
+    "year": "1987",
+    "set": "Lanterns 1987",
+    "number": "7",
+    "grade": "8.5",
+    "corners": "9",
+    "edges": "8.5",
+    "surface": "9",
+    "centering": "8",
+    "gradedBy": "By hand",
+    "value": "42.50",
+    "want": true,
+    "notes": "First line, with comma.",
+    "photoFront": "c1-abc-front.jpg",
+    "photoBack": ""
+  },
+  {
+    "id": "c2-def",
+    "player": "Ñelo Brávik",
+    "team": "",
+    "year": "1994",
+    "set": "Comets 1994",
+    "number": "12",
+    "grade": "",
+    "corners": "",
+    "edges": "",
+    "surface": "",
+    "centering": "",
+    "gradedBy": "",
+    "value": "",
+    "want": false,
+    "notes": "He said \"hello\".",
+    "photoFront": "",
+    "photoBack": ""
+  }
+]

@@ -71,6 +71,12 @@ test model-1.7 {normalize keeps an invalid want so that validate reports it} -bo
     dict get $card want
 } -result {maybe}
 
+test model-1.7a {normalize gives a grade and a sub-grade their canonical form} -body {
+    set card [cardbox::model::normalize {grade 9.0 corners " 10.0 " edges 8.5 surface 1.0 centering 7.50}]
+    list [dict get $card grade] [dict get $card corners] [dict get $card edges] \
+        [dict get $card surface] [dict get $card centering]
+} -result {9 10 8.5 1 7.50}
+
 test model-1.8 {normalize keeps the lines and spaces of the notes} -body {
     set card [cardbox::model::normalize {notes "  first line\nsecond line  "}]
     dict get $card notes

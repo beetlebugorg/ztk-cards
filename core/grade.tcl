@@ -40,19 +40,14 @@ namespace eval cardbox::grade {
     # The four sub-grades of section 6.9, in the order of the card record.
     variable subgrades {corners edges surface centering}
 
-    namespace export grades scale labels subgrades valid? normalize canonical label suggest suggested \
-        centering centering_grade centering_ratio ratio_grade
+    namespace export grades labels subgrades valid? normalize label suggest \
+        centering_grade centering_ratio
 }
 
 # Returns the 19 canonical grades, from 1 to 10 in half steps.
 proc cardbox::grade::grades {} {
     variable grades
     return $grades
-}
-
-# Returns the scale. This is another name for `grades`.
-proc cardbox::grade::scale {} {
-    return [grades]
 }
 
 # Returns the label table as a dict from a canonical grade to its label.
@@ -91,11 +86,6 @@ proc cardbox::grade::normalize {grade} {
         return [string range $text 0 end-2]
     }
     return $text
-}
-
-# Returns the canonical form. This is another name for `normalize`.
-proc cardbox::grade::canonical {grade} {
-    return [normalize $grade]
 }
 
 # Returns the label of a grade, or the empty string for no grade.
@@ -145,15 +135,7 @@ proc cardbox::grade::suggest {args} {
     if {$mean > $cap} {
         set mean $cap
     }
-    if {$mean > 20} {
-        set mean 20
-    }
     return [FromUnits $mean]
-}
-
-# Returns the suggested grade. This is another name for `suggest`.
-proc cardbox::grade::suggested {args} {
-    return [suggest {*}$args]
 }
 
 # Returns four sub-grade values from the arguments of `suggest`.
@@ -243,6 +225,7 @@ proc cardbox::grade::GradeSyntax {text} {
 # cardbox::grade::centering_grade left right top bottom
 # cardbox::grade::centering_grade {left right} {top bottom}
 # cardbox::grade::centering_grade larger smaller
+# cardbox::grade::centering_grade larger/smaller
 #
 # Returns the centering sub-grade. Each pair is the two borders of one axis.
 # The worse axis is the one with the larger share of its sum, and section
@@ -268,33 +251,6 @@ proc cardbox::grade::centering_ratio {args} {
         set percent 100
     }
     return "$percent/[expr {100 - $percent}]"
-}
-
-# Returns the centering sub-grade. This is another name for
-# `centering_grade`.
-proc cardbox::grade::centering {args} {
-    return [centering_grade {*}$args]
-}
-
-# cardbox::grade::ratio_grade larger smaller
-# cardbox::grade::ratio_grade {larger smaller}
-# cardbox::grade::ratio_grade larger/smaller
-#
-# Returns the sub-grade of one ratio, without a second axis.
-proc cardbox::grade::ratio_grade {args} {
-    if {[llength $args] == 1} {
-        set one [lindex $args 0]
-        if {[string first / $one] >= 0} {
-            return [centering_grade $one]
-        }
-        if {[llength $one] == 2} {
-            return [centering_grade {*}$one]
-        }
-    }
-    if {[llength $args] != 2} {
-        error "cardbox::grade::ratio_grade: give the two parts of a ratio"
-    }
-    return [centering_grade {*}$args]
 }
 
 # Returns a list of axis pairs from the arguments of a centering proc.

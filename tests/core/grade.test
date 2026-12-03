@@ -9,10 +9,6 @@ test grade-1.1 {the scale has 19 grades from 1 to 10 in half steps} -body {
     cardbox::grade::grades
 } -result {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10}
 
-test grade-1.2 {the scale has another name} -body {
-    string equal [cardbox::grade::scale] [cardbox::grade::grades]
-} -result 1
-
 test grade-1.2a {the four sub-grade fields are in the order of the card} -body {
     cardbox::grade::subgrades
 } -result {corners edges surface centering}
@@ -169,48 +165,48 @@ test grade-3.10 {a full card gives the suggestion from its sub-grade fields} -bo
 # --- centering: one test for each row of the table -------------------------
 
 test grade-4.1 {55/45 or better gives 10} -body {
-    cardbox::grade::ratio_grade 55 45
+    cardbox::grade::centering_grade 55 45
 } -result {10}
 
 test grade-4.2 {60/40 gives 9} -body {
-    cardbox::grade::ratio_grade 60 40
+    cardbox::grade::centering_grade 60 40
 } -result {9}
 
 test grade-4.3 {65/35 gives 8} -body {
-    cardbox::grade::ratio_grade 65 35
+    cardbox::grade::centering_grade 65 35
 } -result {8}
 
 test grade-4.4 {70/30 gives 7} -body {
-    cardbox::grade::ratio_grade 70 30
+    cardbox::grade::centering_grade 70 30
 } -result {7}
 
 test grade-4.5 {80/20 gives 6} -body {
-    cardbox::grade::ratio_grade 80 20
+    cardbox::grade::centering_grade 80 20
 } -result {6}
 
 test grade-4.6 {85/15 gives 5} -body {
-    cardbox::grade::ratio_grade 85 15
+    cardbox::grade::centering_grade 85 15
 } -result {5}
 
 test grade-4.7 {90/10 gives 4} -body {
-    cardbox::grade::ratio_grade 90 10
+    cardbox::grade::centering_grade 90 10
 } -result {4}
 
 test grade-4.8 {worse than 90/10 gives 3} -body {
-    cardbox::grade::ratio_grade 95 5
+    cardbox::grade::centering_grade 95 5
 } -result {3}
 
 # --- the centering rule around the table -----------------------------------
 
 test grade-5.1 {50/50 is better than 55/45 and gives 10} -body {
-    list [cardbox::grade::ratio_grade 50 50] \
+    list [cardbox::grade::centering_grade 50 50] \
         [cardbox::grade::centering_grade 50 50]
 } -result {10 10}
 
 test grade-5.2 {a ratio between two rows takes the lower grade} -body {
-    list [cardbox::grade::ratio_grade 56 44] \
-        [cardbox::grade::ratio_grade 61 39] \
-        [cardbox::grade::ratio_grade 89 11]
+    list [cardbox::grade::centering_grade 56 44] \
+        [cardbox::grade::centering_grade 61 39] \
+        [cardbox::grade::centering_grade 89 11]
 } -result {9 8 4}
 
 test grade-5.3 {the worse axis gives the centering grade} -body {
@@ -234,11 +230,11 @@ test grade-5.5 {the order of the borders of an axis does not matter} -body {
 test grade-5.6 {two axes can be lists, and four borders can be one list} -body {
     list [cardbox::grade::centering_grade {55 45} {60 40}] \
         [cardbox::grade::centering_ratio {55 45 60 40}] \
-        [cardbox::grade::centering {60 40}]
+        [cardbox::grade::centering_grade {60 40}]
 } -result {9 60/40 9}
 
 test grade-5.7 {a ratio with a slash gives a grade} -body {
-    list [cardbox::grade::ratio_grade 60/40] \
+    list [cardbox::grade::centering_grade 60/40] \
         [cardbox::grade::centering_grade 65/35]
 } -result {9 8}
 

@@ -89,7 +89,8 @@ proc cardbox::model::new {args} {
 # cardbox::model::normalize card
 #
 # Returns a full record: missing fields get their defaults, the text of one
-# line is trimmed, and a boolean `want` becomes 0 or 1.  An invalid `want`
+# line is trimmed, a grade or a sub-grade such as "9.0" becomes "9", and a
+# boolean `want` becomes 0 or 1.  An invalid `want`
 # stays as it is, so that `validate` can report it.  Notes keep their spaces
 # and their lines.
 proc cardbox::model::normalize {card} {
@@ -102,6 +103,12 @@ proc cardbox::model::normalize {card} {
     }
     foreach field {id player team year set number grade corners edges surface centering gradedBy value photoFront photoBack} {
         dict set out $field [string trim [dict get $out $field]]
+    }
+    # A grade has one canonical form (core/grade.tcl): "9.0" becomes "9".
+    foreach field {grade corners edges surface centering} {
+        if {[regexp {^(10|[1-9])[.]0$} [dict get $out $field] -> whole]} {
+            dict set out $field $whole
+        }
     }
     set want [string trim [dict get $out want]]
     if {[string is boolean -strict $want]} {

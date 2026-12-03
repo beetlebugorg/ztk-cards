@@ -1,0 +1,285 @@
+# Tests of ui/model/collection.tcl (docs/dev/spec.md, section 12, item 15).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented. No real player, team, league, or maker is used.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core grade.tcl]
+source [file join [file dirname [info script]] .. .. core filter.tcl]
+source [file join [file dirname [info script]] .. .. ui model session.tcl]
+source [file join [file dirname [info script]] .. .. ui model collection.tcl]
+
+# A card with invented fields. The caller adds or replaces fields.
+proc collection_test_card {args} {
+    cardbox::model::new {*}$args
+}
+
+# The ids of rows or cards, in their order.
+proc collection_ids {items} {
+    set out {}
+    foreach item $items {
+        lappend out [dict get $item id]
+    }
+    return $out
+}
+
+# The titles of sections, in their order.
+proc collection_titles {sections} {
+    set out {}
+    foreach section $sections {
+        lappend out [dict get $section title]
+    }
+    return $out
+}
+
+# The rows of the section with a title. An unknown title is an error.
+proc collection_section_rows {sections title} {
+    foreach section $sections {
+        if {[dict get $section title] eq $title} {
+            return [dict get $section rows]
+        }
+    }
+    error "no section \"$title\""
+}
+
+# The ids of the rows of the section with a title.
+proc collection_section_ids {sections title} {
+    collection_ids [collection_section_rows $sections $title]
+}
+
+# Six invented cards. c4 has no set and no year. c5 has no value.
+set ::cards [list \
+    [collection_test_card id c1 player "Tavi Rook" team "Bramblewick Foxes" \
+        year 1987 set "Lanterns 1987" number 7 grade 8.5 value 12 want 0] \
+    [collection_test_card id c2 player "Nila Voss" team "Harbor Herons" \
+        year 1993 set "Comets 1993" number 12 grade 9 value 30 want 1] \
+    [collection_test_card id c3 player "Oren Pike" team "Bramblewick Foxes" \
+        year 1987 set "Lanterns 1987" number 3 grade "" value 5 want 0] \
+    [collection_test_card id c4 player "Sable Wynne" team "" year "" set "" \
+        number 1 grade 10 value "" want 0] \
+    [collection_test_card id c5 player "Iona Quill" team "Harbor Herons" \
+        year 1987 set "Lanterns 1987" number 7 grade 8.5 value "" want 1] \
+    [collection_test_card id c6 player "Élodie Ñandú" team "Étoiles" \
+        year 2001 set "Étoiles Ñandú 1987" number 9 grade 9.5 value 20 want 0]]
+
+# --- the sort keys ---------------------------------------------------------
+
+test collection-1.1 {sort_keys gives the four keys of the sort menu} -body {
+    cardbox::collection::sort_keys
+} -result {number year grade value}
+
+# --- the rows --------------------------------------------------------------
+
+test collection-2.1 {rows gives one row for each card in the given order} -body {
+    collection_ids [cardbox::collection::rows $::cards]
+} -result {c1 c2 c3 c4 c5 c6}
+
+test collection-2.2 {a row has the fields that a renderer draws} -body {
+    lsort [dict keys [lindex [cardbox::collection::rows $::cards] 0]]
+} -result {accessory actions detail id indent symbol text want}
+
+test collection-2.3 {a row has the player, the detail, and the list marks} -body {
+    set row [lindex [cardbox::collection::rows $::cards] 0]
+    list [dict get $row id] [dict get $row text] [dict get $row detail] \
+        [dict get $row symbol] [dict get $row accessory] \
+        [dict get $row indent] [dict get $row want]
+} -result {c1 {Tavi Rook} {1987 | Lanterns 1987 | #7 | Near Mint-Mint 8.5} {} disclosure 0 0}
+
+test collection-2.4 {the detail leaves out a field that is empty} -body {
+    set rows [cardbox::collection::rows $::cards]
+    list [dict get [lindex $rows 2] detail] \
+        [dict get [lindex $rows 3] detail]
+} -result {{1987 | Lanterns 1987 | #3} {#1 | Pristine 10}}
+
+test collection-2.5 {the detail keeps a grade that is not on the scale} -body {
+    set card [collection_test_card id c9 player "Pax Fable" year 1987 \
+        set "Lanterns 1987" number 4 grade 11]
+    dict get [lindex [cardbox::collection::rows [list $card]] 0] detail
+} -result {1987 | Lanterns 1987 | #4 | 11}
+
+test collection-2.6 {a row keeps text outside ASCII} -body {
+    set row [lindex [cardbox::collection::rows $::cards] 5]
+    list [dict get $row text] [dict get $row detail]
+} -result {{Élodie Ñandú} {2001 | Étoiles Ñandú 1987 | #9 | Gem Mint 9.5}}
+
+test collection-2.7 {a bad want mark is false in a row} -body {
+    set card [collection_test_card id c9 player "Pax Fable" set "Comets 1993" \
+        number 4 want maybe]
+    set row [lindex [cardbox::collection::rows [list $card]] 0]
+    list [dict get $row want] \
+        [dict get [lindex [dict get $row actions] 0] label]
+} -result {0 Want}
+
+test collection-2.8 {rows sorts by year, and a card with no year is last} -body {
+    collection_ids [cardbox::collection::rows $::cards year]
+} -result {c1 c3 c5 c2 c6 c4}
+
+test collection-2.9 {rows sorts by number} -body {
+    collection_ids [cardbox::collection::rows $::cards number]
+} -result {c4 c3 c1 c5 c6 c2}
+
+test collection-2.10 {rows sorts by value, and a card with no value is last} -body {
+    list [collection_ids [cardbox::collection::rows $::cards value asc]] \
+        [collection_ids [cardbox::collection::rows $::cards value desc]]
+} -result {{c3 c1 c6 c2 c4 c5} {c2 c6 c1 c3 c4 c5}}
+
+test collection-2.11 {rows rejects an unknown sort key} -body {
+    cardbox::collection::rows $::cards team
+} -returnCodes error -match glob -result {*unknown sort key*}
+
+# --- the sections ----------------------------------------------------------
+
+test collection-3.1 {sections groups the cards by set in order of first appearance} -body {
+    collection_titles [cardbox::collection::sections $::cards]
+} -result {{Lanterns 1987} {Comets 1993} {No set} {Étoiles Ñandú 1987}}
+
+test collection-3.2 {each section holds the rows of its set in card order} -body {
+    set sections [cardbox::collection::sections $::cards]
+    list [collection_section_ids $sections "Lanterns 1987"] \
+        [collection_section_ids $sections "Comets 1993"] \
+        [collection_section_ids $sections "No set"]
+} -result {{c1 c3 c5} c2 c4}
+
+test collection-3.3 {a sort orders the rows inside each section only} -body {
+    set sections [cardbox::collection::sections $::cards "" number]
+    list [collection_titles $sections] \
+        [collection_section_ids $sections "Lanterns 1987"]
+} -result {{{Lanterns 1987} {Comets 1993} {No set} {Étoiles Ñandú 1987}} {c3 c1 c5}}
+
+test collection-3.4 {a descending sort keeps a section in its place} -body {
+    set sections [cardbox::collection::sections $::cards "" value desc]
+    list [collection_titles $sections] \
+        [collection_section_ids $sections "Lanterns 1987"]
+} -result {{{Lanterns 1987} {Comets 1993} {No set} {Étoiles Ñandú 1987}} {c1 c3 c5}}
+
+test collection-3.5 {a query filters the cards before the grouping} -body {
+    set sections [cardbox::collection::sections $::cards want]
+    list [collection_titles $sections] \
+        [collection_section_ids $sections "Comets 1993"] \
+        [collection_section_ids $sections "Lanterns 1987"]
+} -result {{{Comets 1993} {Lanterns 1987}} c2 c5}
+
+test collection-3.6 {a query with a quoted set name selects that set} -body {
+    set sections [cardbox::collection::sections $::cards {set:"Lanterns 1987"}]
+    list [collection_titles $sections] \
+        [collection_section_ids $sections "Lanterns 1987"]
+} -result {{{Lanterns 1987}} {c1 c3 c5}}
+
+test collection-3.7 {a query that matches nothing gives no section} -body {
+    cardbox::collection::sections $::cards {player:"No Such Player"}
+} -result {}
+
+test collection-3.8 {sections rejects a bad query and a bad sort key} -body {
+    list [catch {cardbox::collection::sections $::cards grade>=x} query_error] \
+        [catch {cardbox::collection::sections $::cards "" team} sort_error]
+} -result {1 1}
+
+# --- the search ------------------------------------------------------------
+
+test collection-4.1 {an empty query gives every row in card order} -body {
+    collection_ids [cardbox::collection::search $::cards ""]
+} -result {c1 c2 c3 c4 c5 c6}
+
+test collection-4.2 {a bare word searches the player, team, set, and notes} -body {
+    collection_ids [cardbox::collection::search $::cards herons]
+} -result {c2 c5}
+
+test collection-4.3 {a comparison searches a number field} -body {
+    collection_ids [cardbox::collection::search $::cards grade>=9]
+} -result {c2 c4 c6}
+
+test collection-4.4 {the want query gives the wanted cards} -body {
+    collection_ids [cardbox::collection::search $::cards want]
+} -result {c2 c5}
+
+test collection-4.5 {a query with a quoted set name gives that set} -body {
+    collection_ids [cardbox::collection::search $::cards {set:"Lanterns 1987"}]
+} -result {c1 c3 c5}
+
+test collection-4.6 {a query matches text outside ASCII} -body {
+    collection_ids [cardbox::collection::search $::cards ñandú]
+} -result {c6}
+
+test collection-4.7 {search sorts the rows by the sort key} -body {
+    collection_ids [cardbox::collection::search $::cards lanterns number]
+} -result {c3 c1 c5}
+
+test collection-4.8 {search rejects a bad query} -body {
+    cardbox::collection::search $::cards grade>=x
+} -returnCodes error -match glob -result {*not a number*}
+
+# --- the actions -----------------------------------------------------------
+
+test collection-5.1 {a card that is not wanted has Want then Delete} -body {
+    cardbox::collection::actions [lindex $::cards 0]
+} -result {{name want label Want style default checked 0} {name delete label Delete style destructive}}
+
+test collection-5.2 {a wanted card has Unwant with the checked mark} -body {
+    cardbox::collection::actions [lindex $::cards 1]
+} -result {{name want label Unwant style default checked 1} {name delete label Delete style destructive}}
+
+test collection-5.3 {a bad want mark gives the Want action} -body {
+    set card [collection_test_card id c9 player "Pax Fable" want maybe]
+    lindex [cardbox::collection::actions $card] 0
+} -result {name want label Want style default checked 0}
+
+# --- open ------------------------------------------------------------------
+
+test collection-6.1 {open gives the navigation intent of a card} -body {
+    cardbox::collection::open c1
+} -result {kind open-card id c1}
+
+test collection-6.2 {the intent opens the card in a session} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::collection::open c1]]
+    list [cardbox::session::card_id $session] \
+        [cardbox::session::can_go_back? $session]
+} -result {c1 1}
+
+test collection-6.3 {open rejects an id outside the form of the model} -body {
+    cardbox::collection::open "card 12"
+} -returnCodes error -match glob -result {*bad card id*}
+
+# --- perform ---------------------------------------------------------------
+
+test collection-7.1 {delete removes the card and keeps the order of the rest} -body {
+    collection_ids [cardbox::collection::perform $::cards c2 delete]
+} -result {c1 c3 c4 c5 c6}
+
+test collection-7.2 {perform leaves the given cards unchanged} -body {
+    set before $::cards
+    set after [cardbox::collection::perform $before c1 want]
+    list [string equal $before $::cards] \
+        [dict get [lindex $::cards 0] want] \
+        [dict get [lindex $after 0] want]
+} -result {1 0 1}
+
+test collection-7.3 {want toggles the mark of the named card only} -body {
+    set after [cardbox::collection::perform $::cards c1 want]
+    list [dict get [lindex $after 0] want] \
+        [dict get [lindex $after 1] want]
+} -result {1 1}
+
+test collection-7.4 {a second want is a fixed point back to the first cards} -body {
+    set once [cardbox::collection::perform $::cards c1 want]
+    set twice [cardbox::collection::perform $once c1 want]
+    string equal $twice $::cards
+} -result 1
+
+test collection-7.5 {a second delete of the same id is a fixed point} -body {
+    set once [cardbox::collection::perform $::cards c2 delete]
+    set twice [cardbox::collection::perform $once c2 delete]
+    list [string equal $once $twice] [collection_ids $twice]
+} -result {1 {c1 c3 c4 c5 c6}}
+
+test collection-7.6 {an id that is not in the cards changes nothing} -body {
+    list [string equal [cardbox::collection::perform $::cards c404 delete] $::cards] \
+        [string equal [cardbox::collection::perform $::cards c404 want] $::cards]
+} -result {1 1}
+
+test collection-7.7 {want turns a bad mark into a wanted mark} -body {
+    set cards [list [collection_test_card id c9 player "Pax Fable" want maybe]]
+    dict get [lindex [cardbox::collection::perform $cards c9 want] 0] want
+} -result 1
+
+test collection-7.8 {perform rejects an unknown action} -body {
+    cardbox::collection::perform $::cards c1 archive
+} -returnCodes error -match glob -result {*unknown action*}

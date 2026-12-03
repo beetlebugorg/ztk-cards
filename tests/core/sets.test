@@ -220,12 +220,17 @@ test sets-4.6 {progress needs a positive size} -body {
     cardbox::sets::progress [cardbox::sets::new "Lanterns 1987" 0] [lantern_cards]
 } -returnCodes error -match glob -result {*size must be a positive integer*}
 
-test sets-4.7 {complete? is true only for a full set} -body {
+test sets-4.6a {a bad set gives the error code CARDBOX SETS} -body {
+    catch {cardbox::sets::progress [cardbox::sets::new "" 24] {}} message options
+    dict get $options -errorcode
+} -result {CARDBOX SETS name}
+
+test sets-4.7 {complete is 1 only for a full set} -body {
     set full [list \
         [sets_test_card id c1 set "Harbor 1985" number 1] \
         [sets_test_card id c2 set "Harbor 1985" number 2]]
-    list [cardbox::sets::complete? [cardbox::sets::new "Harbor 1985" 2] $full] \
-        [cardbox::sets::complete? [cardbox::sets::new "Harbor 1985" 3] $full]
+    list [dict get [cardbox::sets::progress [cardbox::sets::new "Harbor 1985" 2] $full] complete] \
+        [dict get [cardbox::sets::progress [cardbox::sets::new "Harbor 1985" 3] $full] complete]
 } -result {1 0}
 
 test sets-4.8 {missing_numbers lists the numbers that no card has} -body {
@@ -292,13 +297,13 @@ test sets-6.2 {an empty list has no wanted card} -body {
     cardbox::sets::wanted {}
 } -result {}
 
-test sets-6.3 {want_count counts the cards with a true want} -body {
+test sets-6.3 {the want list has only the cards with a true want} -body {
     set cards [list \
         [sets_test_card id c1 want 1] \
         [sets_test_card id c2 want off] \
         [sets_test_card id c3 want on] \
         [sets_test_card id c4 want "bad"]]
-    cardbox::sets::want_count $cards
+    llength [cardbox::sets::wanted $cards]
 } -result 2
 
 test sets-6.4 {set_want sets a true or a false mark} -body {
@@ -329,6 +334,11 @@ test sets-6.7 {set_want keeps the other fields of the card} -body {
 test sets-6.8 {set_want rejects a value that is not a boolean} -body {
     cardbox::sets::set_want [sets_test_card] maybe
 } -returnCodes error -match glob -result {*want mark must be a boolean*}
+
+test sets-6.8a {a bad want mark gives the error code CARDBOX SETS want} -body {
+    catch {cardbox::sets::set_want [sets_test_card] maybe} message options
+    dict get $options -errorcode
+} -result {CARDBOX SETS want}
 
 test sets-6.9 {set_want is stable: a second call changes nothing} -body {
     set once [cardbox::sets::set_want [sets_test_card] yes]

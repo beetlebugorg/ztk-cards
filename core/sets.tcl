@@ -23,10 +23,8 @@
 #   progress set cards             a dict with name, size, have, missing, and
 #                                  complete (0 or 1). `missing` is a count.
 #   overview sets cards            a progress dict for each set, in order.
-#   complete? set cards            true when each number is present.
 #   missing_numbers set cards      the numbers from 1 to size that no card has.
 #   wanted cards                   the cards with a true `want`, in order.
-#   want_count cards               the number of wanted cards.
 #   set_want card boolean          the card with `want` 0 or 1.
 #   toggle_want card               the card with its want mark flipped.
 #
@@ -43,8 +41,8 @@ namespace eval cardbox::sets {
     variable defaults {name "" size 0}
 
     namespace export fields defaults new normalize validate valid? names \
-        members progress overview complete? missing_numbers wanted \
-        want_count set_want toggle_want
+        members progress overview missing_numbers wanted set_want \
+        toggle_want
 }
 
 # Returns the fields of a set.
@@ -160,6 +158,7 @@ proc cardbox::sets::members {set_name cards} {
 # cardbox::sets::progress set cards
 #
 # Returns a dict with `name`, `size`, `have`, `missing`, and `complete`.
+# A caller reads `complete` for a full set.
 # `have` is the number of the numbers from 1 to size that the cards of the
 # set have, `missing` is size - have, and `complete` is 1 when have is size.
 # A set with a bad name or size is an error.
@@ -185,13 +184,6 @@ proc cardbox::sets::overview {sets cards} {
         lappend out [progress $set $cards]
     }
     return $out
-}
-
-# cardbox::sets::complete? set cards
-#
-# True when the cards of the set have each number from 1 to size.
-proc cardbox::sets::complete? {set cards} {
-    return [dict get [progress $set $cards] complete]
 }
 
 # cardbox::sets::missing_numbers set cards
@@ -225,19 +217,6 @@ proc cardbox::sets::wanted {cards} {
     return $out
 }
 
-# cardbox::sets::want_count cards
-#
-# Returns the number of the cards with a true `want`.
-proc cardbox::sets::want_count {cards} {
-    set count 0
-    foreach card $cards {
-        if {[WantTrue $card]} {
-            incr count
-        }
-    }
-    return $count
-}
-
 # cardbox::sets::set_want card boolean
 #
 # Returns the card with `want` 0 or 1. The boolean can be any form that Tcl
@@ -245,7 +224,8 @@ proc cardbox::sets::want_count {cards} {
 proc cardbox::sets::set_want {card boolean} {
     set value [string trim $boolean]
     if {![string is boolean -strict $value]} {
-        error "cardbox::sets::set_want: the want mark must be a boolean"
+        return -code error -errorcode {CARDBOX SETS want} \
+            "cardbox::sets::set_want: the want mark must be a boolean"
     }
     dict set card want [expr {$value ? 1 : 0}]
     return $card
@@ -293,11 +273,13 @@ proc cardbox::sets::CardNumber {card} {
 proc cardbox::sets::CheckSet {set} {
     set set [normalize $set]
     if {[dict get $set name] eq ""} {
-        error "cardbox::sets: the set name is required"
+        return -code error -errorcode {CARDBOX SETS name} \
+            "cardbox::sets: the set name is required"
     }
     set size [dict get $set size]
     if {![regexp {^[0-9]+$} $size] || $size < 1} {
-        error "cardbox::sets: the set size must be a positive integer"
+        return -code error -errorcode {CARDBOX SETS size} \
+            "cardbox::sets: the set size must be a positive integer"
     }
     return $set
 }

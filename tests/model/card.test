@@ -1,0 +1,357 @@
+# Tests of ui/model/card.tcl (docs/dev/spec.md, section 12, item 16).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented. No real player, team, league, or maker is used.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core grade.tcl]
+source [file join [file dirname [info script]] .. .. core value.tcl]
+source [file join [file dirname [info script]] .. .. ui model session.tcl]
+source [file join [file dirname [info script]] .. .. ui model card.tcl]
+
+# A card with the three required fields and the usual detail.
+proc card_test_card {args} {
+    cardbox::model::new \
+        player "Tavi Rook" \
+        team "Bramblewick Foxes" \
+        year 1987 \
+        set "Lanterns 1987" \
+        number 7 \
+        {*}$args
+}
+
+# The value of one row of the detail.
+proc card_row_value {card field} {
+    dict get [cardbox::card::field $card $field] value
+}
+
+# The names of the actions, in their order.
+proc card_action_names {card} {
+    set out [list]
+    foreach action [cardbox::card::actions $card] {
+        lappend out [dict get $action name]
+    }
+    return $out
+}
+
+# The action with one name.
+proc card_action {card name} {
+    foreach action [cardbox::card::actions $card] {
+        if {[dict get $action name] eq $name} {
+            return $action
+        }
+    }
+    return ""
+}
+
+# --- the title and the subtitle --------------------------------------------
+
+test card-1.1 {the sides are front and back} -body {
+    cardbox::card::sides
+} -result {front back}
+
+test card-1.2 {the title is the player} -body {
+    cardbox::card::title [card_test_card]
+} -result {Tavi Rook}
+
+test card-1.3 {the title keeps text outside ASCII} -body {
+    cardbox::card::title [card_test_card player "Ñelo Brávik"]
+} -result {Ñelo Brávik}
+
+test card-1.4 {the subtitle has the team and the year} -body {
+    cardbox::card::subtitle [card_test_card]
+} -result {Bramblewick Foxes · 1987}
+
+test card-1.5 {the subtitle leaves out an empty team} -body {
+    cardbox::card::subtitle [card_test_card team ""]
+} -result {1987}
+
+test card-1.6 {the subtitle leaves out an empty year} -body {
+    cardbox::card::subtitle [card_test_card year ""]
+} -result {Bramblewick Foxes}
+
+test card-1.7 {an empty card has an empty subtitle} -body {
+    cardbox::card::subtitle [cardbox::model::new]
+} -result {}
+
+test card-1.8 {the title of a partial card is empty} -body {
+    cardbox::card::title [cardbox::model::new]
+} -result {}
+
+# --- the one line of text --------------------------------------------------
+
+test card-2.1 {the line has each part and the grade label} -body {
+    cardbox::card::line [card_test_card grade 8.5]
+} -result {Tavi Rook · Bramblewick Foxes · 1987 · Lanterns 1987 #7 · 8.5 (Near Mint-Mint)}
+
+test card-2.2 {the line leaves out empty parts} -body {
+    cardbox::card::line [cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7]
+} -result {Tavi Rook · Lanterns 1987 #7}
+
+test card-2.3 {the line has a set with no number} -body {
+    cardbox::card::line [cardbox::model::new player "Tavi Rook" set "Lanterns 1987"]
+} -result {Tavi Rook · Lanterns 1987}
+
+test card-2.4 {the line has a number with no set} -body {
+    cardbox::card::line [cardbox::model::new player "Tavi Rook" number 7]
+} -result {Tavi Rook · #7}
+
+test card-2.5 {the line keeps text outside ASCII} -body {
+    cardbox::card::line [card_test_card player "Ñelo Brávik" team "Étoiles Ñandú"]
+} -result {Ñelo Brávik · Étoiles Ñandú · 1987 · Lanterns 1987 #7}
+
+test card-2.6 {the line shows a bad grade as it is, with no label} -body {
+    cardbox::card::line [card_test_card grade 8.3]
+} -result {Tavi Rook · Bramblewick Foxes · 1987 · Lanterns 1987 #7 · 8.3}
+
+test card-2.7 {the line is stable} -body {
+    set card [card_test_card grade 9]
+    string equal [cardbox::card::line $card] [cardbox::card::line $card]
+} -result 1
+
+# --- the badge -------------------------------------------------------------
+
+test card-3.1 {the badge has the grade and its label} -body {
+    set badge [cardbox::card::badge [card_test_card grade 8.5]]
+    list [dict get $badge grade] [dict get $badge label] \
+        [dict get $badge text] [dict get $badge visible]
+} -result {8.5 {Near Mint-Mint} 8.5 1}
+
+test card-3.2 {a card with no grade has no badge} -body {
+    set badge [cardbox::card::badge [card_test_card]]
+    list [dict get $badge grade] [dict get $badge label] \
+        [dict get $badge text] [dict get $badge visible]
+} -result {{} {} {} 0}
+
+test card-3.3 {the badge uses the canonical form of a grade} -body {
+    dict get [cardbox::card::badge [card_test_card grade 9.0]] text
+} -result {9}
+
+test card-3.4 {a bad grade shows with no label} -body {
+    set badge [cardbox::card::badge [card_test_card grade 8.3]]
+    list [dict get $badge text] [dict get $badge label] \
+        [dict get $badge visible]
+} -result {8.3 {} 1}
+
+test card-3.5 {the badge is stable} -body {
+    set card [card_test_card grade 9.5]
+    string equal [cardbox::card::badge $card] [cardbox::card::badge $card]
+} -result 1
+
+# --- the rows of the detail ------------------------------------------------
+
+test card-4.1 {rows lists the fields of the form in their order} -body {
+    set out [list]
+    foreach row [cardbox::card::rows [card_test_card]] {
+        lappend out [dict get $row field]
+    }
+    set out
+} -result {player team year set number grade corners edges surface centering gradedBy value want notes}
+
+test card-4.2 {each row has its label and its kind} -body {
+    set out [list]
+    foreach row [cardbox::card::rows [card_test_card]] {
+        lappend out [dict get $row field] [dict get $row label] \
+            [dict get $row kind]
+    }
+    set out
+} -result {player Player text team Team text year Year text set Set text number Number text grade Grade choice corners Corners choice edges Edges choice surface Surface choice centering Centering choice gradedBy {Graded by} text value Value text want Want check notes Notes multiline}
+
+test card-4.3 {the rows have the values of the card} -body {
+    set card [card_test_card grade 9 corners 8.5 edges 8 surface 9.5 \
+        centering 10 gradedBy "By hand" value 42.50 want 1 \
+        notes "First line.\nSecond line."]
+    set out [list]
+    foreach field {grade corners edges surface centering gradedBy value want notes} {
+        lappend out [card_row_value $card $field]
+    }
+    set out
+} -result {9 8.5 8 9.5 10 {By hand} 42.50 1 {First line.
+Second line.}}
+
+test card-4.4 {a grade row uses the canonical form of the grade} -body {
+    card_row_value [card_test_card grade 9.0] grade
+} -result {9}
+
+test card-4.5 {a bad grade row shows the grade as it is} -body {
+    card_row_value [card_test_card grade 8.3] grade
+} -result {8.3}
+
+test card-4.6 {a value row has two decimals} -body {
+    list [card_row_value [card_test_card value 5] value] \
+        [card_row_value [card_test_card value 0.10] value] \
+        [card_row_value [card_test_card value 19.95] value]
+} -result {5.00 0.10 19.95}
+
+test card-4.7 {a bad value row stays as it is} -body {
+    card_row_value [card_test_card value 12.5.6] value
+} -result {12.5.6}
+
+test card-4.8 {an empty value row is empty} -body {
+    card_row_value [card_test_card] value
+} -result {}
+
+test card-4.9 {a bad want row stays as it is} -body {
+    card_row_value [card_test_card want maybe] want
+} -result {maybe}
+
+test card-4.10 {field returns the row of one field} -body {
+    cardbox::card::field [card_test_card] gradedBy
+} -result {field gradedBy label {Graded by} kind text value {}}
+
+test card-4.11 {an unknown field is a program error} -body {
+    cardbox::card::field [card_test_card] plyaer
+} -returnCodes error -match glob -result {*unknown field*}
+
+test card-4.12 {rows keeps text outside ASCII and the lines of notes} -body {
+    set card [card_test_card player "Ñelo Brávik" team "Étoiles Ñandú" \
+        notes "Tarjeta del niño.\nSegunda línea."]
+    list [card_row_value $card player] [card_row_value $card team] \
+        [card_row_value $card notes]
+} -result {{Ñelo Brávik} {Étoiles Ñandú} {Tarjeta del niño.
+Segunda línea.}}
+
+test card-4.13 {rows does not change the card} -body {
+    set card [card_test_card grade 9.0 value 5]
+    set before $card
+    cardbox::card::rows $card
+    string equal $card $before
+} -result 1
+
+test card-4.14 {rows is stable} -body {
+    set card [card_test_card grade 9.5 value 19.95 want 1]
+    string equal [cardbox::card::rows $card] [cardbox::card::rows $card]
+} -result 1
+
+# --- the art, the photos, and the flip -------------------------------------
+
+test card-5.1 {the art of the front has the id as its seed} -body {
+    cardbox::card::art [card_test_card id c1-fixed]
+} -result {seed c1-fixed side front photo {} hasPhoto 0}
+
+test card-5.2 {the art of the back has the photo of the back} -body {
+    cardbox::card::art [card_test_card id c1-fixed \
+        photoFront c1-fixed-front.jpg photoBack c1-fixed-back.jpg] back
+} -result {seed c1-fixed side back photo c1-fixed-back.jpg hasPhoto 1}
+
+test card-5.3 {the art trims the photo name and keeps the side} -body {
+    cardbox::card::art [card_test_card id c1-fixed \
+        photoFront "  c1-fixed-front.jpg  "] front
+} -result {seed c1-fixed side front photo c1-fixed-front.jpg hasPhoto 1}
+
+test card-5.4 {the art is stable} -body {
+    set card [card_test_card id c1-fixed photoBack c1-fixed-back.jpg]
+    string equal [cardbox::card::art $card back] \
+        [cardbox::card::art $card back]
+} -result 1
+
+test card-5.5 {the art rejects a side that is not front or back} -body {
+    cardbox::card::art [card_test_card] left
+} -returnCodes error -match glob -result {*front or back*}
+
+test card-5.6 {photos gives the file names of the two sides} -body {
+    cardbox::card::photos [card_test_card \
+        photoFront c1-fixed-front.jpg photoBack c1-fixed-back.jpg]
+} -result {front c1-fixed-front.jpg back c1-fixed-back.jpg}
+
+test card-5.7 {a card with no photos has empty file names} -body {
+    cardbox::card::photos [card_test_card]
+} -result {front {} back {}}
+
+test card-5.8 {photos is stable} -body {
+    set card [card_test_card photoFront c1-fixed-front.jpg]
+    string equal [cardbox::card::photos $card] \
+        [cardbox::card::photos $card]
+} -result 1
+
+test card-5.9 {flip gives the other side} -body {
+    list [cardbox::card::flip front] [cardbox::card::flip back]
+} -result {back front}
+
+test card-5.10 {two flips give the side that they started with} -body {
+    list [cardbox::card::flip [cardbox::card::flip front]] \
+        [cardbox::card::flip [cardbox::card::flip back]]
+} -result {front back}
+
+test card-5.11 {flip rejects a side that is not front or back} -body {
+    cardbox::card::flip left
+} -returnCodes error -match glob -result {*front or back*}
+
+# --- the actions -----------------------------------------------------------
+
+test card-6.1 {the actions are edit, want, copy, and show set} -body {
+    card_action_names [card_test_card]
+} -result {edit want copy show-set}
+
+test card-6.2 {a card with no set has no show-set action} -body {
+    card_action_names [cardbox::model::new player "Tavi Rook"]
+} -result {edit want copy}
+
+test card-6.3 {the edit action has its label} -body {
+    card_action [card_test_card] edit
+} -result {name edit label Edit}
+
+test card-6.4 {the want action is checked for a wanted card} -body {
+    list [card_action [card_test_card want 1] want] \
+        [card_action [card_test_card want 0] want]
+} -result {{name want label Want checked 1} {name want label Want checked 0}}
+
+test card-6.5 {the copy action has the one line of the card} -body {
+    set card [card_test_card grade 8.5]
+    set action [card_action $card copy]
+    list [dict get $action label] [dict get $action text] \
+        [string equal [dict get $action text] [cardbox::card::line $card]]
+} -result {Copy {Tavi Rook · Bramblewick Foxes · 1987 · Lanterns 1987 #7 · 8.5 (Near Mint-Mint)} 1}
+
+test card-6.6 {the show-set action has the intent of the session} -body {
+    dict get [card_action [card_test_card] show-set] intent
+} -result {kind show-set name {Lanterns 1987}}
+
+test card-6.7 {the copy action keeps text outside ASCII} -body {
+    dict get [card_action [card_test_card player "Ñelo Brávik" \
+        team "Étoiles Ñandú"] copy] text
+} -result {Ñelo Brávik · Étoiles Ñandú · 1987 · Lanterns 1987 #7}
+
+test card-6.8 {actions is stable} -body {
+    set card [card_test_card grade 9.5 want 1]
+    string equal [cardbox::card::actions $card] \
+        [cardbox::card::actions $card]
+} -result 1
+
+# --- the navigation intent -------------------------------------------------
+
+test card-7.1 {show_set gives the intent to show the set} -body {
+    cardbox::card::show_set [card_test_card]
+} -result {kind show-set name {Lanterns 1987}}
+
+test card-7.2 {show_set trims the set and keeps text outside ASCII} -body {
+    cardbox::card::show_set [card_test_card set "  Étoiles Ñandú 1987  "]
+} -result {kind show-set name {Étoiles Ñandú 1987}}
+
+test card-7.3 {show_set is stable} -body {
+    set card [card_test_card]
+    string equal [cardbox::card::show_set $card] \
+        [cardbox::card::show_set $card]
+} -result 1
+
+test card-7.4 {a card with no set has no show-set intent} -body {
+    cardbox::card::show_set [card_test_card set ""]
+} -returnCodes error -match glob -result {*no set*}
+
+# --- the pure view model ---------------------------------------------------
+
+test card-8.1 {each proc gives the same value twice} -body {
+    set card [card_test_card id c1-fixed grade 9.0 value 5 want 1 \
+        photoFront c1-fixed-front.jpg]
+    set first [list [cardbox::card::sides] [cardbox::card::title $card] \
+        [cardbox::card::subtitle $card] [cardbox::card::line $card] \
+        [cardbox::card::badge $card] [cardbox::card::rows $card] \
+        [cardbox::card::field $card notes] [cardbox::card::art $card] \
+        [cardbox::card::photos $card] [cardbox::card::flip front] \
+        [cardbox::card::actions $card] [cardbox::card::show_set $card]]
+    set second [list [cardbox::card::sides] [cardbox::card::title $card] \
+        [cardbox::card::subtitle $card] [cardbox::card::line $card] \
+        [cardbox::card::badge $card] [cardbox::card::rows $card] \
+        [cardbox::card::field $card notes] [cardbox::card::art $card] \
+        [cardbox::card::photos $card] [cardbox::card::flip front] \
+        [cardbox::card::actions $card] [cardbox::card::show_set $card]]
+    string equal $first $second
+} -result 1

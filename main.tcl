@@ -1,4 +1,10 @@
-# main.tcl: a stub until item 2 of docs/dev/spec.md.
-# Item 2 makes it start the CLI or the GUI (section 6.6).
+# main.tcl: the GUI when Tk is present, else the CLI.
+# One project, two programs (docs/dev/spec.md, section 6.6).
 # SPDX-License-Identifier: MIT
-puts {usage: cardbox [--data DIR] COMMAND [ARG...]}
+if {[info commands tk] ne ""} {
+    source [file join [file dirname [info script]] ui app.tcl]
+    cardbox::ui::start $argv
+} else {
+    source [file join [file dirname [info script]] cli cli.tcl]
+    exit [cardbox::cli::main $argv]
+}

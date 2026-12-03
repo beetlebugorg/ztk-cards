@@ -1,0 +1,450 @@
+# Tests of core/model.tcl (docs/dev/spec.md, section 12, item 3).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented.  No real player and no real team is used.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+
+# A valid card with the three required fields.  The names are invented.
+proc test_card {args} {
+    cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7 {*}$args
+}
+
+proc error_fields {card} {
+    set fields {}
+    foreach error [cardbox::model::validate $card] {
+        lappend fields [dict get $error field]
+    }
+    return $fields
+}
+
+proc error_codes {card} {
+    set codes {}
+    foreach error [cardbox::model::validate $card] {
+        lappend codes [dict get $error code]
+    }
+    return $codes
+}
+
+proc error_code {card field} {
+    foreach error [cardbox::model::validate $card] {
+        if {[dict get $error field] eq $field} {
+            return [dict get $error code]
+        }
+    }
+    return ""
+}
+
+# --- the record ------------------------------------------------------------
+
+test model-1.1 {a new card has each field of section 4} -body {
+    lsort [dict keys [cardbox::model::new]]
+} -result {centering corners edges grade gradedBy id notes number photoBack photoFront player set surface team value want year}
+
+test model-1.2 {a new card is empty} -body {
+    set card [cardbox::model::new]
+    list [dict get $card player] [dict get $card team] [dict get $card year] \
+        [dict get $card grade] [dict get $card want] [dict get $card notes] \
+        [dict get $card photoFront] [dict get $card photoBack]
+} -result {{} {} {} {} 0 {} {} {}}
+
+test model-1.3 {new sets the given fields and keeps the other defaults} -body {
+    set card [cardbox::model::new player "Tavi Rook" number 12 want 1]
+    list [dict get $card player] [dict get $card number] [dict get $card want] \
+        [dict get $card team]
+} -result {{Tavi Rook} 12 1 {}}
+
+test model-1.4 {new rejects an unknown field} -body {
+    cardbox::model::new plyaer "Tavi Rook"
+} -returnCodes error -match glob -result {*unknown field*}
+
+test model-1.5 {new rejects a field without a value} -body {
+    cardbox::model::new player
+} -returnCodes error -match glob -result {*pairs*}
+
+test model-1.6 {normalize fills missing fields, trims one-line text, and makes want 0 or 1} -body {
+    set card [cardbox::model::normalize {player "  Tavi Rook  " team "  Bramblewick Foxes " want yes}]
+    list [dict get $card player] [dict get $card team] [dict get $card want] \
+        [dict get $card set] [dict get $card notes]
+} -result {{Tavi Rook} {Bramblewick Foxes} 1 {} {}}
+
+test model-1.7 {normalize keeps an invalid want so that validate reports it} -body {
+    set card [cardbox::model::normalize {want maybe}]
+    dict get $card want
+} -result {maybe}
+
+test model-1.8 {normalize keeps the lines and spaces of the notes} -body {
+    set card [cardbox::model::normalize {notes "  first line\nsecond line  "}]
+    dict get $card notes
+} -result {  first line
+second line  }
+
+# --- a valid card ----------------------------------------------------------
+
+test model-2.1 {the three required fields make a valid card} -body {
+    list [cardbox::model::valid? [test_card]] [cardbox::model::validate [test_card]]
+} -result {1 {}}
+
+test model-2.2 {a full card is valid} -body {
+    set card [test_card id "c1-abc" team "Bramblewick Foxes" year 1987 \
+        grade 8.5 corners 9 edges 8.5 surface 9 centering 8 \
+        gradedBy "By hand" value 42.50 want yes \
+        notes "First line.\nSecond line." photoFront "c1-front.jpg" photoBack "c1-back.jpg"]
+    list [cardbox::model::valid? $card] [cardbox::model::validate $card]
+} -result {1 {}}
+
+test model-2.3 {validate accepts a partial card and uses the defaults} -body {
+    cardbox::model::validate {player "Tavi Rook" set "Lanterns 1987" number 7}
+} -result {}
+
+test model-2.4 {validate reports each error in the order of the fields} -body {
+    error_fields [cardbox::model::new player "" year "no" want "maybe"]
+} -result {player year set number want}
+
+# --- player ----------------------------------------------------------------
+
+test model-3.1 {an empty player is required} -body {
+    error_code [test_card player ""] player
+} -result {required}
+
+test model-3.2 {a player of only spaces is required} -body {
+    error_code [test_card player "   "] player
+} -result {required}
+
+test model-3.3 {a player must be one line} -body {
+    error_code [test_card player "Tavi\nRook"] player
+} -result {text}
+
+# --- team ------------------------------------------------------------------
+
+test model-4.1 {the team is optional} -body {
+    cardbox::model::valid? [test_card team ""]
+} -result 1
+
+test model-4.2 {a team must be one line} -body {
+    error_code [test_card team "Bramblewick\nFoxes"] team
+} -result {text}
+
+# --- year ------------------------------------------------------------------
+
+test model-5.1 {the year is optional} -body {
+    cardbox::model::valid? [test_card year ""]
+} -result 1
+
+test model-5.2 {a year of four digits is valid} -body {
+    cardbox::model::valid? [test_card year 1987]
+} -result 1
+
+test model-5.3 {a year of two digits has a bad format} -body {
+    error_code [test_card year 87] year
+} -result {year_format}
+
+test model-5.4 {a year that is not a number has a bad format} -body {
+    error_code [test_card year "nineteen"] year
+} -result {year_format}
+
+test model-5.5 {a year before 1800 is out of range} -body {
+    error_code [test_card year 1799] year
+} -result {year_range}
+
+test model-5.6 {a year after 2100 is out of range} -body {
+    error_code [test_card year 2101] year
+} -result {year_range}
+
+test model-5.7 {the ends of the year range are valid} -body {
+    list [cardbox::model::valid? [test_card year 1800]] \
+        [cardbox::model::valid? [test_card year 2100]]
+} -result {1 1}
+
+# --- set -------------------------------------------------------------------
+
+test model-6.1 {an empty set is required} -body {
+    error_code [test_card set ""] set
+} -result {required}
+
+test model-6.2 {a set must be one line} -body {
+    error_code [test_card set "Lanterns\n1987"] set
+} -result {text}
+
+# --- number ----------------------------------------------------------------
+
+test model-7.1 {an empty number is required} -body {
+    error_code [test_card number ""] number
+} -result {required}
+
+test model-7.2 {the number must be positive} -body {
+    error_code [test_card number 0] number
+} -result {number}
+
+test model-7.3 {a negative number is not a card number} -body {
+    error_code [test_card number -2] number
+} -result {number}
+
+test model-7.4 {a number with a fraction is not a card number} -body {
+    error_code [test_card number 1.5] number
+} -result {number}
+
+test model-7.5 {a number with a leading zero is a positive integer} -body {
+    cardbox::model::valid? [test_card number 07]
+} -result 1
+
+# --- grade: the range and the step of section 6.9; the labels are item 4 ----
+
+test model-8.1 {the grade is optional} -body {
+    cardbox::model::valid? [test_card grade ""]
+} -result 1
+
+test model-8.2 {each half step from 1 to 10 is valid} -body {
+    set out {}
+    foreach grade {1 1.0 1.5 2 8.5 9.5 10 10.0} {
+        lappend out [cardbox::model::valid? [test_card grade $grade]]
+    }
+    set out
+} -result {1 1 1 1 1 1 1 1}
+
+test model-8.3 {a grade out of the range or off the step is invalid} -body {
+    set out {}
+    foreach grade {0.5 10.5 8.3 11 -1 10.25 8. nine} {
+        lappend out [cardbox::model::valid? [test_card grade $grade]]
+    }
+    set out
+} -result {0 0 0 0 0 0 0 0}
+
+test model-8.4 {a bad grade has the field and the code of the grade} -body {
+    list [error_fields [test_card grade 8.3]] [error_codes [test_card grade 8.3]]
+} -result {grade grade}
+
+test model-8.5 {the message of a grade gives the range and the step} -body {
+    set error [lindex [cardbox::model::validate [test_card grade 8.3]] 0]
+    dict get $error message
+} -result {The grade must be from 1 to 10 in half steps.}
+
+# --- sub-grades ------------------------------------------------------------
+
+test model-9.1 {the four sub-grades are optional} -body {
+    cardbox::model::valid? [test_card corners "" edges "" surface "" centering ""]
+} -result 1
+
+test model-9.2 {each sub-grade takes a half step from 1 to 10} -body {
+    cardbox::model::valid? [test_card corners 9 edges 8.5 surface 10 centering 1]
+} -result 1
+
+test model-9.3 {a bad corners sub-grade is an error of the corners field} -body {
+    list [error_code [test_card corners 0] corners] [error_code [test_card corners 0] grade]
+} -result {grade {}}
+
+test model-9.4 {a bad edges sub-grade is an error of the edges field} -body {
+    error_code [test_card edges 11] edges
+} -result {grade}
+
+test model-9.5 {a bad surface sub-grade is an error of the surface field} -body {
+    error_code [test_card surface 8.25] surface
+} -result {grade}
+
+test model-9.6 {a bad centering sub-grade is an error of the centering field} -body {
+    error_code [test_card centering 10.5] centering
+} -result {grade}
+
+# --- graded by -------------------------------------------------------------
+
+test model-10.1 {the graded-by text is optional} -body {
+    cardbox::model::valid? [test_card gradedBy ""]
+} -result 1
+
+test model-10.2 {the graded-by text must be one line} -body {
+    error_code [test_card gradedBy "By\nhand"] gradedBy
+} -result {text}
+
+test model-10.3 {a graded-by text of one line is valid} -body {
+    cardbox::model::valid? [test_card gradedBy "By hand"]
+} -result 1
+
+# --- value -----------------------------------------------------------------
+
+test model-11.1 {the value is optional} -body {
+    cardbox::model::valid? [test_card value ""]
+} -result 1
+
+test model-11.2 {a value is a non-negative number} -body {
+    set out {}
+    foreach value {0 0.5 12.50 1000} {
+        lappend out [cardbox::model::valid? [test_card value $value]]
+    }
+    set out
+} -result {1 1 1 1}
+
+test model-11.3 {a negative value is an error} -body {
+    error_code [test_card value -1] value
+} -result {value}
+
+test model-11.4 {a value with a comma is an error} -body {
+    error_code [test_card value 12,50] value
+} -result {value}
+
+test model-11.5 {a value that is not a number is an error} -body {
+    error_code [test_card value "twelve"] value
+} -result {value}
+
+test model-11.6 {a value that starts with a dot is an error} -body {
+    error_code [test_card value .5] value
+} -result {value}
+
+# --- want ------------------------------------------------------------------
+
+test model-12.1 {want is false by default} -body {
+    dict get [cardbox::model::new] want
+} -result 0
+
+test model-12.2 {each Tcl boolean is a valid want} -body {
+    set out {}
+    foreach want {0 1 true false yes no on off TRUE False} {
+        lappend out [cardbox::model::valid? [test_card want $want]]
+    }
+    set out
+} -result {1 1 1 1 1 1 1 1 1 1}
+
+test model-12.3 {a word that is not a boolean is an error} -body {
+    error_code [test_card want "maybe"] want
+} -result {boolean}
+
+test model-12.4 {an empty want is an error when the card has it} -body {
+    error_code [test_card want ""] want
+} -result {boolean}
+
+# --- notes -----------------------------------------------------------------
+
+test model-13.1 {notes may have lines and tabs} -body {
+    cardbox::model::valid? [test_card notes "First line.\n\tSecond line."]
+} -result 1
+
+test model-13.2 {notes may not have a control character} -body {
+    error_code [test_card notes "bad\u0007bell"] notes
+} -result {notes}
+
+# --- photos ----------------------------------------------------------------
+
+test model-14.1 {the photos are optional} -body {
+    cardbox::model::valid? [test_card photoFront "" photoBack ""]
+} -result 1
+
+test model-14.2 {a photo is a file name of the photos folder} -body {
+    cardbox::model::valid? [test_card photoFront "c1-front.jpg" photoBack "c1-back.png"]
+} -result 1
+
+test model-14.3 {an absolute front photo path is an error} -body {
+    error_code [test_card photoFront "/tmp/c1.jpg"] photoFront
+} -result {photo}
+
+test model-14.4 {a front photo in a sub-folder is an error} -body {
+    error_code [test_card photoFront "sub/c1.jpg"] photoFront
+} -result {photo}
+
+test model-14.5 {a back photo with a backslash is an error} -body {
+    error_code [test_card photoBack "sub\\c1.jpg"] photoBack
+} -result {photo}
+
+test model-14.6 {a photo name of two dots is an error} -body {
+    error_code [test_card photoFront ".."] photoFront
+} -result {photo}
+
+test model-14.7 {a photo name may not have a control character} -body {
+    error_code [test_card photoBack "c1\u0007.jpg"] photoBack
+} -result {photo}
+
+# --- id --------------------------------------------------------------------
+
+test model-15.1 {the id is optional in a record that the store does not have yet} -body {
+    cardbox::model::valid? [test_card id ""]
+} -result 1
+
+test model-15.2 {an id from new_id is valid} -body {
+    cardbox::model::valid? [test_card id [cardbox::model::new_id 100 "seed"]]
+} -result 1
+
+test model-15.3 {an id with a space is an error} -body {
+    error_code [test_card id "bad id"] id
+} -result {id}
+
+test model-15.4 {an id with a slash is an error} -body {
+    error_code [test_card id "a/b"] id
+} -result {id}
+
+# --- ids -------------------------------------------------------------------
+
+test model-16.1 {the same time and seed give the same id} -body {
+    string equal [cardbox::model::new_id 12345 "alpha"] \
+        [cardbox::model::new_id 12345 "alpha"]
+} -result 1
+
+test model-16.2 {an id is safe as a file name} -body {
+    regexp {^c[0-9a-z]+-[0-9a-z]+$} [cardbox::model::new_id 12345 "alpha"]
+} -result 1
+
+test model-16.3 {another seed gives another id} -body {
+    expr {[cardbox::model::new_id 12345 "alpha"] ne [cardbox::model::new_id 12345 "beta"]}
+} -result 1
+
+test model-16.4 {another time gives another id} -body {
+    expr {[cardbox::model::new_id 12345 "alpha"] ne [cardbox::model::new_id 12346 "alpha"]}
+} -result 1
+
+test model-16.5 {the id of time zero starts with c0-} -body {
+    string match {c0-*} [cardbox::model::new_id 0 "alpha"]
+} -result 1
+
+test model-16.6 {the time must be an integer} -body {
+    cardbox::model::new_id "twelve" "alpha"
+} -returnCodes error -match glob -result {*time*}
+
+test model-16.7 {the time may not be negative} -body {
+    cardbox::model::new_id -1 "alpha"
+} -returnCodes error -match glob -result {*time*}
+
+test model-16.8 {the time may not be a fraction} -body {
+    cardbox::model::new_id 1.5 "alpha"
+} -returnCodes error -match glob -result {*time*}
+
+test model-16.9 {the seed may not be empty} -body {
+    cardbox::model::new_id 12345 ""
+} -returnCodes error -match glob -result {*seed*}
+
+test model-16.10 {an id can be the seed of another id} -body {
+    set first [cardbox::model::new_id 1 "alpha"]
+    string equal [cardbox::model::new_id 2 $first] [cardbox::model::new_id 2 $first]
+} -result 1
+
+test model-16.11 {many seeds at one time give many ids} -body {
+    set ids {}
+    for {set i 1} {$i <= 500} {incr i} {
+        lappend ids [cardbox::model::new_id 12345 "seed-$i"]
+    }
+    llength [lsort -unique $ids]
+} -result 500
+
+test model-16.12 {an id of a later time has the same safe form} -body {
+    regexp {^c[0-9a-z]+-[0-9a-z]+$} [cardbox::model::new_id 4102444800 "alpha"]
+} -result 1
+
+# --- photo names -----------------------------------------------------------
+
+test model-17.1 {a front photo name has the id and the side} -body {
+    cardbox::model::photo_name "c1-abc" front
+} -result {c1-abc-front}
+
+test model-17.2 {a back photo name has the extension} -body {
+    cardbox::model::photo_name "c1-abc" back jpg
+} -result {c1-abc-back.jpg}
+
+test model-17.3 {the side must be front or back} -body {
+    cardbox::model::photo_name "c1-abc" top
+} -returnCodes error -match glob -result {*side*}
+
+test model-17.4 {the extension has no dot} -body {
+    cardbox::model::photo_name "c1-abc" front .jpg
+} -returnCodes error -match glob -result {*extension*}
+
+test model-17.5 {the id of a photo name must be safe} -body {
+    cardbox::model::photo_name "bad id" front
+} -returnCodes error -match glob -result {*id*}
+
+test model-17.6 {an upper-case extension is valid} -body {
+    cardbox::model::photo_name "c1-abc" back PNG
+} -result {c1-abc-back.PNG}

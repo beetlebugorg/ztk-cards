@@ -1,0 +1,12 @@
+# The project file. Item 2 of docs/dev/spec.md completes it.
+format   1
+kind     app
+name     cardbox
+version  0.1.0
+tcl      9.1
+main     main.tcl
+files    {core}
+allow    {}
+tests    tests
+requires {}
+made-by  {ztcl 1.0.0-beta.8 tool 1}

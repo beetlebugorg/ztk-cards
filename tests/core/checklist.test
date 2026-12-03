@@ -1,0 +1,314 @@
+# Tests of core/checklist.tcl (docs/dev/spec.md, section 12, item 11).
+# ztcl test gives tcltest; there is no `package require` for tcltest.
+# Each name is invented. No real player and no real team is used.
+#
+# The test font is a small TrueType font made by `test_font` when the
+# tests run. It has a glyph for each character from U+0020 to U+007E and
+# for U+00D1, U+00E1, U+00EB, and U+00EF. Its outlines are empty, so it
+# draws no mark, but the PDF text and the page count are real. No binary
+# file is in git.
+
+package require ztcl::pdf
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core checklist.tcl]
+
+# A valid card with the three required fields. The names are invented.
+proc test_card {args} {
+    cardbox::model::new player "Tavi Rook" team "Bramblewick Foxes" \
+        year 1987 set "Lanterns 1987" number 7 grade 8.5 {*}$args
+}
+
+proc test_pdf {cards {set_name "Lanterns 1987"}} {
+    cardbox::checklist::pdf [test_font] $set_name $cards
+}
+
+# --- the test font ---------------------------------------------------------
+
+proc u16 {n} {
+    binary format S [expr {$n & 0xffff}]
+}
+
+proc i16 {n} {
+    binary format S [expr {$n & 0xffff}]
+}
+
+proc u32 {n} {
+    binary format I [expr {$n & 0xffffffff}]
+}
+
+# The checksum of a TrueType table.
+proc checksum {data} {
+    append data [string repeat "\0" [expr {(- [string length $data]) & 3}]]
+    binary scan $data I* words
+    set sum 0
+    foreach word $words {
+        set sum [expr {($sum + $word) & 0xffffffff}]
+    }
+    return $sum
+}
+
+# Returns a small valid TrueType font with empty outlines. The glyph of
+# an ASCII character from 32 to 126 is its code minus 31; the glyphs of
+# U+00D1, U+00E1, U+00EB, and U+00EF are 96, 97, 98, and 99.
+proc test_font {} {
+    set num_glyphs 100
+    set head "[u32 0x00010000][u32 0x00010000][u32 0][u32 0x5F0F3CF5][u16 0][u16 1000][string repeat "\0" 16][i16 0][i16 0][i16 600][i16 800][u16 0][u16 8][u16 2][u16 1][u16 0]"
+    set hhea "[u32 0x00010000][i16 800][i16 -200][i16 0][u16 600][i16 0][i16 0][i16 600][i16 1][i16 0][i16 0][i16 0][i16 0][i16 0][i16 0][i16 0][u16 $num_glyphs]"
+    set maxp "[u32 0x00010000][u16 $num_glyphs][u16 4][u16 1][u16 0][u16 0][u16 1][u16 0][u16 0][u16 0][u16 0][u16 0][u16 0][u16 0][u16 0]"
+    set hmtx [string repeat "[u16 600][i16 0]" $num_glyphs]
+    set loca [string repeat "[u32 0]" [expr {$num_glyphs + 1}]]
+    set glyf ""
+
+    # cmap format 4: five segments of characters and the last segment.
+    set end_codes {126 209 225 235 239 65535}
+    set start_codes {32 209 225 235 239 65535}
+    set deltas {-31 -113 -128 -137 -140 1}
+    set sub "[u16 4][u16 64][u16 0][u16 12][u16 8][u16 2][u16 4]"
+    foreach code $end_codes {
+        append sub [u16 $code]
+    }
+    append sub [u16 0]
+    foreach code $start_codes {
+        append sub [u16 $code]
+    }
+    foreach delta $deltas {
+        append sub [i16 $delta]
+    }
+    foreach code $start_codes {
+        append sub [u16 0]
+    }
+    set cmap "[u16 0][u16 1][u16 3][u16 1][u32 12]$sub"
+
+    set tables [dict create cmap $cmap glyf $glyf head $head hhea $hhea \
+        hmtx $hmtx loca $loca maxp $maxp]
+    set tags [lsort [dict keys $tables]]
+    set count [llength $tags]
+    set power 1
+    set selector 0
+    while {$power * 2 <= $count} {
+        set power [expr {$power * 2}]
+        incr selector
+    }
+    set search [expr {$power * 16}]
+    set shift [expr {$count * 16 - $search}]
+    set font "[u32 0x00010000][u16 $count][u16 $search][u16 $selector][u16 $shift]"
+    set offset [expr {12 + 16 * $count}]
+    set body ""
+    set records [dict create]
+    set position 12
+    foreach tag $tags {
+        set data [dict get $tables $tag]
+        dict set records $tag $position
+        if {$tag eq "head"} {
+            set head_offset $offset
+        }
+        append font "$tag[u32 [checksum $data]][u32 $offset][u32 [string length $data]]"
+        set padded [expr {[string length $data] + ((- [string length $data]) & 3)}]
+        append body "$data[string repeat "\0" [expr {$padded - [string length $data]}]]"
+        incr offset $padded
+        incr position 16
+    }
+    append font $body
+
+    # The head table holds the checksum of the whole font. Set it, then
+    # correct the checksum of the head table in the directory.
+    set adjustment [expr {(0xB1B0AFBA - [checksum $font]) & 0xffffffff}]
+    set head "[string range $head 0 7][u32 $adjustment][string range $head 12 end]"
+    set font "[string range $font 0 [expr {$head_offset + 7}]][u32 $adjustment][string range $font [expr {$head_offset + 12}] end]"
+    set record [dict get $records head]
+    set font "[string range $font 0 [expr {$record + 3}]][u32 [checksum $head]][string range $font [expr {$record + 8}] end]"
+    return $font
+}
+
+# --- read the PDF ----------------------------------------------------------
+
+# The number of pages in the page tree of a PDF.
+proc pdf_pages {pdf} {
+    if {![regexp {/Type /Pages /Count ([0-9]+)} $pdf -> count]} {
+        error "no page count in the PDF"
+    }
+    return $count
+}
+
+# The characters of the hex digits of a ToUnicode map.
+proc hex_char {hex} {
+    set text ""
+    for {set i 0} {$i < [string length $hex]} {incr i 4} {
+        append text [format %c 0x[string range $hex $i [expr {$i + 3}]]]
+    }
+    return $text
+}
+
+# The text of a PDF, one line for each ztcl::pdf text call. The PDF is
+# not compressed and has no ligatures, so the ToUnicode map of the PDF
+# gives the characters of the content streams.
+proc pdf_text {pdf} {
+    set map [dict create]
+    foreach {full block} [regexp -all -inline {(?s)beginbfchar(.*?)endbfchar} $pdf] {
+        foreach {match source dest} [regexp -all -inline {<([0-9A-Fa-f]+)> <([0-9A-Fa-f]+)>} $block] {
+            dict set map $source [hex_char $dest]
+        }
+    }
+    set lines {}
+    foreach {full stream} [regexp -all -inline {(?s)stream\n(.*?)\nendstream} $pdf] {
+        if {![string match "BT\n*TJ*" $stream]} {
+            continue
+        }
+        foreach {match hex} [regexp -all -inline {<([0-9A-Fa-f]+)>} $stream] {
+            set line ""
+            for {set i 0} {$i + 3 < [string length $hex]} {incr i 4} {
+                set code [string range $hex $i [expr {$i + 3}]]
+                if {[dict exists $map $code]} {
+                    append line [dict get $map $code]
+                } else {
+                    append line "?"
+                }
+            }
+            lappend lines $line
+        }
+    }
+    return [join $lines "\n"]
+}
+
+# The lines that contain part of the text.
+proc text_lines {text pattern} {
+    lsearch -all -inline [split $text "\n"] $pattern
+}
+
+# --- the page count --------------------------------------------------------
+
+test checklist-1.1 {no card gives one page} -body {
+    cardbox::checklist::page_count 0
+} -result 1
+
+test checklist-1.2 {one card and 30 cards give one page} -body {
+    list [cardbox::checklist::page_count 1] [cardbox::checklist::page_count 30]
+} -result {1 1}
+
+test checklist-1.3 {31 cards give two pages} -body {
+    list [cardbox::checklist::page_count 31] [cardbox::checklist::page_count 60]
+} -result {2 2}
+
+test checklist-1.4 {61 cards give three pages} -body {
+    list [cardbox::checklist::page_count 61] [cardbox::checklist::page_count 90]
+} -result {3 3}
+
+test checklist-1.5 {a bad count is an error} -body {
+    cardbox::checklist::page_count -1
+} -returnCodes error -match glob -result {*non-negative integer*}
+
+test checklist-1.6 {a fraction of a card is an error} -body {
+    cardbox::checklist::page_count 1.5
+} -returnCodes error -match glob -result {*non-negative integer*}
+
+# --- the PDF ---------------------------------------------------------------
+
+test checklist-2.1 {the PDF has the page count of the page tree} -body {
+    pdf_pages [test_pdf {}]
+} -result 1
+
+test checklist-2.2 {30 cards make one page and 31 cards make two} -body {
+    set one {}
+    set two {}
+    for {set i 1} {$i <= 30} {incr i} {
+        lappend one [test_card number $i player "Player $i"]
+    }
+    for {set i 1} {$i <= 31} {incr i} {
+        lappend two [test_card number $i player "Player $i"]
+    }
+    list [pdf_pages [test_pdf $one]] [pdf_pages [test_pdf $two]]
+} -result {1 2}
+
+test checklist-2.3 {65 cards make three pages} -body {
+    set cards {}
+    for {set i 1} {$i <= 65} {incr i} {
+        lappend cards [test_card number $i player "Player $i"]
+    }
+    pdf_pages [test_pdf $cards]
+} -result 3
+
+test checklist-2.4 {the PDF is not compressed, so its text is readable} -body {
+    set pdf [test_pdf [list [test_card]]]
+    list [string match {%PDF-*} $pdf] [string match "*BT\n*TJ*" $pdf]
+} -result {1 1}
+
+test checklist-2.5 {an empty checklist says that it has no card} -body {
+    set text [pdf_text [test_pdf {}]]
+    list [string match {*No cards.*} $text] \
+        [string match {*0 cards - page 1 of 1*} $text]
+} -result {1 1}
+
+test checklist-2.6 {a bad font is an error} -body {
+    cardbox::checklist::pdf "not a font" "Lanterns 1987" {}
+} -returnCodes error -match glob -result {*font*}
+
+test checklist-2.7 {the same checklist gives the same bytes} -body {
+    set cards [list [test_card] [test_card number 12 want 1 player "Ñelo Brávik"]]
+    string equal [test_pdf $cards] [test_pdf $cards]
+} -result 1
+
+# --- the text --------------------------------------------------------------
+
+test checklist-3.1 {the text has the set name, the count, and the columns} -body {
+    set text [pdf_text [test_pdf [list [test_card]]]]
+    list [string match {*Checklist: Lanterns 1987*} $text] \
+        [string match {*1 card - page 1 of 1*} $text] \
+        [expr {[text_lines $text "No."] ne ""}] \
+        [expr {[text_lines $text "Player"] ne ""}] \
+        [expr {[text_lines $text "Team"] ne ""}] \
+        [expr {[text_lines $text "Year"] ne ""}] \
+        [expr {[text_lines $text "Grade"] ne ""}] \
+        [expr {[text_lines $text "Want"] ne ""}]
+} -result {1 1 1 1 1 1 1 1}
+
+test checklist-3.2 {the text has the fields of a card} -body {
+    set text [pdf_text [test_pdf [list [test_card]]]]
+    list [lindex [text_lines $text "Tavi Rook"] 0] \
+        [lindex [text_lines $text "Bramblewick Foxes"] 0] \
+        [text_lines $text "1987"] [text_lines $text "8.5"] \
+        [text_lines $text "7"]
+} -result {{Tavi Rook} {Bramblewick Foxes} 1987 8.5 7}
+
+test checklist-3.3 {the text has a want mark only for a wanted card} -body {
+    set plain [test_pdf [list [test_card] [test_card number 12]]]
+    set wanted [test_pdf [list [test_card] [test_card number 12 want 1]]]
+    list [llength [text_lines [pdf_text $plain] "Want"]] \
+        [llength [text_lines [pdf_text $wanted] "Want"]]
+} -result {1 2}
+
+test checklist-3.4 {the text has names outside ASCII} -body {
+    set card [test_card player "Ñelo Brávik" team "Bramblëwick Fïoxes"]
+    set text [pdf_text [test_pdf [list $card]]]
+    list [lindex [text_lines $text "Ñelo Brávik"] 0] \
+        [lindex [text_lines $text "Bramblëwick Fïoxes"] 0]
+} -result {{Ñelo Brávik} {Bramblëwick Fïoxes}}
+
+test checklist-3.5 {the text of each page has its page number} -body {
+    set cards {}
+    for {set i 1} {$i <= 31} {incr i} {
+        lappend cards [test_card number $i player "Player $i"]
+    }
+    set text [pdf_text [test_pdf $cards]]
+    list [string match {*31 cards - page 1 of 2*} $text] \
+        [string match {*31 cards - page 2 of 2*} $text] \
+        [expr {[text_lines $text "Player 1"] ne ""}] \
+        [expr {[text_lines $text "Player 31"] ne ""}]
+} -result {1 1 1 1}
+
+test checklist-3.6 {a long cell is cut to its column} -body {
+    set card [test_card player [string repeat "W" 80]]
+    set text [pdf_text [test_pdf [list $card]]]
+    set line [lindex [text_lines $text "WW*"] 0]
+    list [string match {*...} $line] [expr {[string length $line] < 40}]
+} -result {1 1}
+
+test checklist-3.7 {a set name outside ASCII is in the title} -body {
+    set text [pdf_text [test_pdf [list [test_card]] "Lánterns 1987"]]
+    lindex [text_lines $text "Checklist: Lánterns 1987"] 0
+} -result {Checklist: Lánterns 1987}
+
+test checklist-3.8 {a set name with brackets and quotes is one title} -body {
+    set name "L \[1987] \"Q\""
+    set text [pdf_text [test_pdf [list [test_card]] $name]]
+    lindex [text_lines $text "Checklist: L*"] 0
+} -result {Checklist: L [1987] "Q"}

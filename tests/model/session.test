@@ -1,0 +1,334 @@
+# Tests of ui/model/session.tcl (docs/dev/spec.md, section 12, item 14).
+# ztcl test gives tcltest; there is no `package require`.
+# Each set name is invented. No real player, team, league, or maker is used.
+source [file join [file dirname [info script]] .. .. ui model session.tcl]
+
+# The places of a stack as short text, root first.
+proc place_path {session {tab {}}} {
+    set out [list]
+    foreach place [cardbox::session::stack $session $tab] {
+        set kind [dict get $place kind]
+        switch -- $kind {
+            card { lappend out "card <[dict get $place id]>" }
+            set { lappend out "set <[dict get $place name]>" }
+            default { lappend out $kind }
+        }
+    }
+    return $out
+}
+
+# --- a new session ---------------------------------------------------------
+
+test session-1.1 {a new session has the four tabs of the phone UIs} -body {
+    cardbox::session::tabs [cardbox::session::new]
+} -result {collection sets want settings}
+
+test session-1.2 {a new session starts on the first tab at its root} -body {
+    set session [cardbox::session::new]
+    list [cardbox::session::tab $session] \
+        [dict get [cardbox::session::current $session] kind] \
+        [cardbox::session::depth $session] \
+        [cardbox::session::at_root? $session] \
+        [cardbox::session::can_go_back? $session]
+} -result {collection collection 1 1 0}
+
+test session-1.3 {each tab starts with its own root place} -body {
+    set session [cardbox::session::new]
+    set out [list]
+    foreach tab [cardbox::session::tabs $session] {
+        lappend out [dict get [cardbox::session::current $session $tab] kind]
+    }
+    set out
+} -result {collection sets want settings}
+
+test session-1.4 {new takes other tab names} -body {
+    set session [cardbox::session::new {collection search}]
+    list [cardbox::session::tabs $session] \
+        [dict get [cardbox::session::current $session search] kind]
+} -result {{collection search} search}
+
+test session-1.5 {new rejects an empty tab name} -body {
+    cardbox::session::new {collection { }}
+} -returnCodes error -match glob -result {*must not be empty*}
+
+test session-1.6 {new rejects a tab name that occurs twice} -body {
+    cardbox::session::new {collection sets collection}
+} -returnCodes error -match glob -result {*occurs twice*}
+
+test session-1.7 {stack rejects an unknown tab} -body {
+    cardbox::session::stack [cardbox::session::new] search
+} -returnCodes error -match glob -result {*unknown tab*}
+
+# --- the intent values -----------------------------------------------------
+
+test session-2.1 {open_card gives an intent with the id} -body {
+    cardbox::session::open_card c1m4k2x-3v9p1q8
+} -result {kind open-card id c1m4k2x-3v9p1q8}
+
+test session-2.2 {open_card rejects an id outside the form of the model} -body {
+    cardbox::session::open_card "card 12"
+} -returnCodes error -match glob -result {*bad card id*}
+
+test session-2.3 {open_card rejects an empty id} -body {
+    cardbox::session::open_card ""
+} -returnCodes error -match glob -result {*bad card id*}
+
+test session-2.4 {show_set gives an intent with the name} -body {
+    cardbox::session::show_set "Lanterns 1987"
+} -result {kind show-set name {Lanterns 1987}}
+
+test session-2.5 {show_set keeps a name outside ASCII} -body {
+    cardbox::session::show_set "Étoiles Ñandú 1987"
+} -result {kind show-set name {Étoiles Ñandú 1987}}
+
+test session-2.6 {show_set rejects an empty name} -body {
+    cardbox::session::show_set "   "
+} -returnCodes error -match glob -result {*must not be empty*}
+
+test session-2.7 {show_set rejects a name with a control character} -body {
+    cardbox::session::show_set "Lanterns\n1987"
+} -returnCodes error -match glob -result {*one line*}
+
+test session-2.8 {back gives an intent with no argument} -body {
+    cardbox::session::back
+} -result {kind back}
+
+test session-2.9 {show_tab gives an intent with the tab} -body {
+    cardbox::session::show_tab sets
+} -result {kind show-tab tab sets}
+
+test session-2.10 {show_tab rejects an empty tab name} -body {
+    cardbox::session::show_tab ""
+} -returnCodes error -match glob -result {*must not be empty*}
+
+# --- open a card and go back -----------------------------------------------
+
+test session-3.1 {open-card pushes the card on the current stack} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    list [place_path $session] [cardbox::session::card_id $session] \
+        [dict get [cardbox::session::current $session] kind] \
+        [cardbox::session::can_go_back? $session]
+} -result {{collection {card <c12>}} c12 card 1}
+
+test session-3.2 {apply leaves the given session unchanged} -body {
+    set before [cardbox::session::new]
+    set after [cardbox::session::apply $before \
+        [cardbox::session::open_card c12]]
+    list [cardbox::session::depth $before] [cardbox::session::depth $after] \
+        [cardbox::session::card_id $before] [cardbox::session::card_id $after]
+} -result {1 2 {} c12}
+
+test session-3.3 {a repeated open-card is a fixed point} -body {
+    set once [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    set twice [cardbox::session::apply $once [cardbox::session::open_card c12]]
+    list [cardbox::session::depth $twice] [string equal $once $twice]
+} -result {2 1}
+
+test session-3.4 {two different cards make two places} -body {
+    set session [cardbox::session::new]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::open_card c13]]
+    list [place_path $session] [cardbox::session::card_id $session]
+} -result {{collection {card <c12>} {card <c13>}} c13}
+
+test session-3.5 {back removes the top card} -body {
+    set session [cardbox::session::new]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::open_card c13]]
+    set session [cardbox::session::apply $session [cardbox::session::back]]
+    list [place_path $session] [cardbox::session::card_id $session] \
+        [cardbox::session::at_root? $session]
+} -result {{collection {card <c12>}} c12 0}
+
+test session-3.6 {back at the root changes nothing} -body {
+    set session [cardbox::session::new]
+    set after [cardbox::session::apply $session [cardbox::session::back]]
+    string equal $session $after
+} -result 1
+
+test session-3.7 {back at the root after a card returns to the root} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session [cardbox::session::back]]
+    list [cardbox::session::at_root? $session] \
+        [cardbox::session::card_id $session] [place_path $session]
+} -result {1 {} collection}
+
+test session-3.8 {a malformed open-card has no id} -body {
+    cardbox::session::apply [cardbox::session::new] {kind open-card}
+} -returnCodes error -match glob -result {*needs an id*}
+
+test session-3.9 {apply checks the id of a hand-made open-card intent} -body {
+    cardbox::session::apply [cardbox::session::new] {kind open-card id ""}
+} -returnCodes error -match glob -result {*bad card id*}
+
+# --- show a set ------------------------------------------------------------
+
+test session-4.1 {show-set pushes the set on the current stack} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    list [place_path $session] [cardbox::session::set_name $session] \
+        [dict get [cardbox::session::current $session] kind]
+} -result {{collection {set <Lanterns 1987>}} {Lanterns 1987} set}
+
+test session-4.2 {a set name keeps its spaces} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_set "  Lanterns 1987  "]]
+    cardbox::session::set_name $session
+} -result {  Lanterns 1987  }
+
+test session-4.3 {a set name outside ASCII stays in the session} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_set "Étoiles Ñandú 1987"]]
+    list [cardbox::session::set_name $session] \
+        [dict get [cardbox::session::current $session] name]
+} -result {{Étoiles Ñandú 1987} {Étoiles Ñandú 1987}}
+
+test session-4.4 {a repeated show-set is a fixed point} -body {
+    set once [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    set twice [cardbox::session::apply $once \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    list [cardbox::session::depth $twice] [string equal $once $twice]
+} -result {2 1}
+
+test session-4.5 {a card opens above a set and back returns to the set} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::open_card c12]]
+    set opened [list [cardbox::session::card_id $session] \
+        [cardbox::session::set_name $session]]
+    set session [cardbox::session::apply $session [cardbox::session::back]]
+    list $opened [cardbox::session::set_name $session] \
+        [cardbox::session::card_id $session]
+} -result {{c12 {}} {Lanterns 1987} {}}
+
+test session-4.6 {a malformed show-set has no name} -body {
+    cardbox::session::apply [cardbox::session::new] {kind show-set}
+} -returnCodes error -match glob -result {*needs a name*}
+
+test session-4.7 {apply checks the name of a hand-made show-set intent} -body {
+    cardbox::session::apply [cardbox::session::new] {kind show-set name ""}
+} -returnCodes error -match glob -result {*must not be empty*}
+
+test session-4.8 {card_id and set_name are empty on the other place kinds} -body {
+    set session [cardbox::session::new]
+    set card [cardbox::session::apply $session \
+        [cardbox::session::open_card c12]]
+    set set [cardbox::session::apply $session \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    list [cardbox::session::card_id $session] \
+        [cardbox::session::set_name $session] \
+        [cardbox::session::set_name $card] \
+        [cardbox::session::card_id $set]
+} -result {{} {} {} {}}
+
+# --- the tabs --------------------------------------------------------------
+
+test session-5.1 {show-tab changes the current tab} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_tab sets]]
+    list [cardbox::session::tab $session] \
+        [dict get [cardbox::session::current $session] kind]
+} -result {sets sets}
+
+test session-5.2 {each tab keeps its own stack over a tab change} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_tab sets]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    list [place_path $session collection] [place_path $session sets] \
+        [cardbox::session::card_id $session collection] \
+        [cardbox::session::set_name $session sets]
+} -result {{collection {card <c12>}} {sets {set <Lanterns 1987>}} c12 {Lanterns 1987}}
+
+test session-5.3 {back acts on the current tab only} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_tab sets]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_set "Lanterns 1987"]]
+    set session [cardbox::session::apply $session [cardbox::session::back]]
+    list [place_path $session collection] [place_path $session sets]
+} -result {{collection {card <c12>}} sets}
+
+test session-5.4 {show-tab back to a tab shows its top place again} -body {
+    set session [cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::open_card c12]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_tab sets]]
+    set session [cardbox::session::apply $session \
+        [cardbox::session::show_tab collection]]
+    list [cardbox::session::tab $session] [cardbox::session::card_id $session]
+} -result {collection c12}
+
+test session-5.5 {show-tab on the current tab changes nothing} -body {
+    set session [cardbox::session::new]
+    set after [cardbox::session::apply $session \
+        [cardbox::session::show_tab collection]]
+    string equal $session $after
+} -result 1
+
+test session-5.6 {show-tab rejects a tab that the session does not have} -body {
+    cardbox::session::apply [cardbox::session::new] \
+        [cardbox::session::show_tab search]
+} -returnCodes error -match glob -result {*unknown tab*}
+
+test session-5.7 {a hand-made show-tab needs a tab} -body {
+    cardbox::session::apply [cardbox::session::new] {kind show-tab}
+} -returnCodes error -match glob -result {*needs a tab*}
+
+# --- the session value and bad intents -------------------------------------
+
+test session-6.1 {a saved session value restores the same card} -body {
+    set saved [cardbox::session::new]
+    set saved [cardbox::session::apply $saved \
+        [cardbox::session::open_card c12]]
+    set switched [cardbox::session::apply $saved \
+        [cardbox::session::open_card c13]]
+    set restored $saved
+    list [cardbox::session::card_id $switched] \
+        [cardbox::session::card_id $restored] \
+        [string equal $saved $restored]
+} -result {c13 c12 1}
+
+test session-6.2 {an intent has no kind} -body {
+    cardbox::session::apply [cardbox::session::new] {}
+} -returnCodes error -match glob -result {*no kind*}
+
+test session-6.3 {an unknown intent is an error} -body {
+    cardbox::session::apply [cardbox::session::new] {kind open-set name x}
+} -returnCodes error -match glob -result {*unknown intent*}
+
+test session-6.4 {a whole walk over the stacks is stable} -body {
+    set session [cardbox::session::new]
+    foreach intent [list \
+        [cardbox::session::show_tab sets] \
+        [cardbox::session::show_set "Bramblewick Herons"] \
+        [cardbox::session::open_card c7] \
+        [cardbox::session::show_tab want] \
+        [cardbox::session::open_card c8] \
+        [cardbox::session::show_tab settings] \
+        [cardbox::session::back] \
+        [cardbox::session::show_tab collection] \
+        [cardbox::session::back] \
+        [cardbox::session::back] \
+        [cardbox::session::back]] {
+        set session [cardbox::session::apply $session $intent]
+    }
+    list [cardbox::session::tab $session] \
+        [place_path $session collection] \
+        [place_path $session sets] \
+        [place_path $session want] \
+        [place_path $session settings]
+} -result {collection collection {sets {set <Bramblewick Herons>} {card <c7>}} {want {card <c8>}} settings}

@@ -19,7 +19,7 @@ The model, the rules, the store, and import and export. This folder has no UI. T
 | `checklist.tcl` | 11 | The PDF checklist. |
 | `prices.tcl` | 43 | The price sheet. It is off until the user types a URL. |
 
-Today the folder has `model.tcl`, `grade.tcl`, `value.tcl`, `filter.tcl`, `csvio.tcl`, `jsonio.tcl`, and `checklist.tcl`. Each other file comes with its item.
+Today the folder has `model.tcl`, `grade.tcl`, `value.tcl`, `filter.tcl`, `sets.tcl`, `csvio.tcl`, `jsonio.tcl`, and `checklist.tcl`. Each other file comes with its item.
 
 ## Rules
 

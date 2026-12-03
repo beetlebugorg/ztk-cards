@@ -1,0 +1,351 @@
+# Tests of core/sets.tcl (docs/dev/spec.md, section 12, item 7).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented. No real player, team, or set is used.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core sets.tcl]
+
+# A card with the three required fields. The names are invented.
+proc sets_test_card {args} {
+    cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7 {*}$args
+}
+
+proc sets_error_fields {set} {
+    set fields {}
+    foreach error [cardbox::sets::validate $set] {
+        lappend fields [dict get $error field]
+    }
+    return $fields
+}
+
+proc sets_error_codes {set} {
+    set codes {}
+    foreach error [cardbox::sets::validate $set] {
+        lappend codes [dict get $error code]
+    }
+    return $codes
+}
+
+proc sets_ids {cards} {
+    set out {}
+    foreach card $cards {
+        lappend out [dict get $card id]
+    }
+    return $out
+}
+
+# 18 numbers of a set of 24, a duplicate, two numbers outside the set, one
+# bad number, and one number with a leading zero. The ids are in order.
+proc lantern_cards {} {
+    set cards {}
+    set id 0
+    foreach number {1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18} {
+        incr id
+        lappend cards [sets_test_card id c$id number $number]
+    }
+    lappend cards [sets_test_card id c19 number 7]
+    lappend cards [sets_test_card id c20 number 25]
+    lappend cards [sets_test_card id c21 number 0]
+    lappend cards [sets_test_card id c22 number 07]
+    lappend cards [sets_test_card id c23 number "x"]
+    return $cards
+}
+
+# --- the record ------------------------------------------------------------
+
+test sets-1.1 {a set has a name and a size} -body {
+    cardbox::sets::fields
+} -result {name size}
+
+test sets-1.2 {the empty set has no name and no size} -body {
+    set set [cardbox::sets::defaults]
+    list [dict get $set name] [dict get $set size]
+} -result {{} 0}
+
+test sets-1.3 {new makes a set dict} -body {
+    cardbox::sets::new "Lanterns 1987" 24
+} -result {name {Lanterns 1987} size 24}
+
+test sets-1.4 {normalize trims the name and makes the size an integer} -body {
+    cardbox::sets::normalize {name "  Lanterns 1987  " size "024"}
+} -result {name {Lanterns 1987} size 24}
+
+test sets-1.5 {normalize fills a missing field with its default} -body {
+    cardbox::sets::normalize {name "Harbor 1985"}
+} -result {name {Harbor 1985} size 0}
+
+test sets-1.6 {normalize keeps an invalid size so that validate reports it} -body {
+    cardbox::sets::normalize {name "Harbor 1985" size " many "}
+} -result {name {Harbor 1985} size many}
+
+test sets-1.7 {normalize drops a field that is not of a set} -body {
+    cardbox::sets::normalize {name "Harbor 1985" size 3 year 1985}
+} -result {name {Harbor 1985} size 3}
+
+test sets-1.8 {normalize is stable: a second pass changes nothing} -body {
+    set set [cardbox::sets::normalize {name " Harbor 1985 " size "003"}]
+    string equal $set [cardbox::sets::normalize $set]
+} -result 1
+
+# --- validation ------------------------------------------------------------
+
+test sets-2.1 {a set with a name and a positive size is valid} -body {
+    list [cardbox::sets::valid? [cardbox::sets::new "Lanterns 1987" 24]] \
+        [cardbox::sets::validate [cardbox::sets::new "Lanterns 1987" 24]]
+} -result {1 {}}
+
+test sets-2.2 {an empty name is required} -body {
+    list [sets_error_fields [cardbox::sets::new "" 24]] \
+        [sets_error_codes [cardbox::sets::new "" 24]]
+} -result {name required}
+
+test sets-2.3 {a name of spaces is required} -body {
+    sets_error_codes [cardbox::sets::new "   " 24]
+} -result {required}
+
+test sets-2.4 {a name must be one line} -body {
+    sets_error_codes [cardbox::sets::new "Lanterns
+1987" 24]
+} -result {text}
+
+test sets-2.5 {a name with letters outside ASCII is valid} -body {
+    cardbox::sets::valid? [cardbox::sets::new "Peñasco 1992" 12]
+} -result 1
+
+test sets-2.6 {an empty size is required} -body {
+    list [sets_error_fields [cardbox::sets::new "Harbor 1985" ""]] \
+        [sets_error_codes [cardbox::sets::new "Harbor 1985" ""]]
+} -result {size required}
+
+test sets-2.7 {a size of zero is not positive} -body {
+    sets_error_codes [cardbox::sets::new "Harbor 1985" 0]
+} -result {size}
+
+test sets-2.8 {a negative size is not positive} -body {
+    sets_error_codes [cardbox::sets::new "Harbor 1985" -1]
+} -result {size}
+
+test sets-2.9 {a size with a fraction is not an integer} -body {
+    sets_error_codes [cardbox::sets::new "Harbor 1985" 1.5]
+} -result {size}
+
+test sets-2.10 {a size that is not a number is an error} -body {
+    sets_error_codes [cardbox::sets::new "Harbor 1985" many]
+} -result {size}
+
+test sets-2.11 {a size with spaces and leading zeros is valid} -body {
+    cardbox::sets::valid? [cardbox::sets::new "Harbor 1985" " 003 "]
+} -result 1
+
+test sets-2.12 {validate reports each error in the order of the fields} -body {
+    list [sets_error_fields [cardbox::sets::new "" 0]] \
+        [sets_error_codes [cardbox::sets::new "" 0]]
+} -result {{name size} {required size}}
+
+# --- the set names and the members -----------------------------------------
+
+test sets-3.1 {names are distinct, in the order in which the cards have them} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Lanterns 1987"] \
+        [sets_test_card id c2 set "Harbor 1985"] \
+        [sets_test_card id c3 set "Lanterns 1987"] \
+        [sets_test_card id c4 set ""] \
+        [sets_test_card id c5 set "   "] \
+        [sets_test_card id c6 set "Peñasco 1992"]]
+    cardbox::sets::names $cards
+} -result {{Lanterns 1987} {Harbor 1985} {Peñasco 1992}}
+
+test sets-3.2 {an empty list has no set names} -body {
+    cardbox::sets::names {}
+} -result {}
+
+test sets-3.3 {members gives the cards of one set, in their order} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Lanterns 1987"] \
+        [sets_test_card id c2 set "Harbor 1985"] \
+        [sets_test_card id c3 set "Lanterns 1987"]]
+    sets_ids [cardbox::sets::members "Lanterns 1987" $cards]
+} -result {c1 c3}
+
+test sets-3.4 {members trims the set name and matches exactly} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Lanterns 1987"] \
+        [sets_test_card id c2 set "Lanterns 1987 "]]
+    sets_ids [cardbox::sets::members "  Lanterns 1987  " $cards]
+} -result {c1 c2}
+
+test sets-3.5 {a set with no card has no members} -body {
+    cardbox::sets::members "Comets 2001" [lantern_cards]
+} -result {}
+
+# --- completion ------------------------------------------------------------
+
+test sets-4.1 {progress counts the numbers of the set} -body {
+    set p [cardbox::sets::progress [cardbox::sets::new "Lanterns 1987" 24] \
+        [lantern_cards]]
+    list [dict get $p name] [dict get $p size] [dict get $p have] \
+        [dict get $p missing] [dict get $p complete]
+} -result {{Lanterns 1987} 24 18 6 0}
+
+test sets-4.2 {a full set is complete} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Harbor 1985" number 3] \
+        [sets_test_card id c2 set "Harbor 1985" number 1] \
+        [sets_test_card id c3 set "Harbor 1985" number 2]]
+    set p [cardbox::sets::progress [cardbox::sets::new "Harbor 1985" 3] $cards]
+    list [dict get $p have] [dict get $p missing] [dict get $p complete]
+} -result {3 0 1}
+
+test sets-4.3 {a second copy of a number does not count twice} -body {
+    set cards [list \
+        [sets_test_card id c1 number 1] \
+        [sets_test_card id c2 number 1]]
+    dict get [cardbox::sets::progress [cardbox::sets::new "Lanterns 1987" 2] $cards] have
+} -result 1
+
+test sets-4.4 {a number outside the set and a bad number do not count} -body {
+    set cards [list \
+        [sets_test_card id c1 number 0] \
+        [sets_test_card id c2 number 3] \
+        [sets_test_card id c3 number "x"] \
+        [sets_test_card id c4 number ""]]
+    set p [cardbox::sets::progress [cardbox::sets::new "Lanterns 1987" 2] $cards]
+    list [dict get $p have] [dict get $p missing] [dict get $p complete]
+} -result {0 2 0}
+
+test sets-4.5 {progress needs a name} -body {
+    cardbox::sets::progress [cardbox::sets::new "" 24] [lantern_cards]
+} -returnCodes error -match glob -result {*set name is required*}
+
+test sets-4.6 {progress needs a positive size} -body {
+    cardbox::sets::progress [cardbox::sets::new "Lanterns 1987" 0] [lantern_cards]
+} -returnCodes error -match glob -result {*size must be a positive integer*}
+
+test sets-4.7 {complete? is true only for a full set} -body {
+    set full [list \
+        [sets_test_card id c1 set "Harbor 1985" number 1] \
+        [sets_test_card id c2 set "Harbor 1985" number 2]]
+    list [cardbox::sets::complete? [cardbox::sets::new "Harbor 1985" 2] $full] \
+        [cardbox::sets::complete? [cardbox::sets::new "Harbor 1985" 3] $full]
+} -result {1 0}
+
+test sets-4.8 {missing_numbers lists the numbers that no card has} -body {
+    set cards [list \
+        [sets_test_card id c1 number 2] \
+        [sets_test_card id c2 number 4] \
+        [sets_test_card id c3 number 4] \
+        [sets_test_card id c4 number 9]]
+    cardbox::sets::missing_numbers [cardbox::sets::new "Lanterns 1987" 6] $cards
+} -result {1 3 5 6}
+
+test sets-4.9 {a full set has no missing number} -body {
+    set cards [list \
+        [sets_test_card id c1 number 2] \
+        [sets_test_card id c2 number 1]]
+    cardbox::sets::missing_numbers [cardbox::sets::new "Lanterns 1987" 2] $cards
+} -result {}
+
+test sets-4.10 {a set name outside ASCII works for completion} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Peñasco 1992" number 1]]
+    set p [cardbox::sets::progress [cardbox::sets::new "Peñasco 1992" 2] $cards]
+    list [dict get $p have] [dict get $p missing] \
+        [cardbox::sets::missing_numbers [cardbox::sets::new "Peñasco 1992" 2] $cards]
+} -result {1 1 2}
+
+# --- the overview ----------------------------------------------------------
+
+test sets-5.1 {overview has one progress dict for each set, in order} -body {
+    set cards [list \
+        [sets_test_card id c1 set "Harbor 1985" number 1] \
+        [sets_test_card id c2 set "Lanterns 1987" number 1]]
+    set sets [list \
+        [cardbox::sets::new "Harbor 1985" 2] \
+        [cardbox::sets::new "Lanterns 1987" 1]]
+    set overview [cardbox::sets::overview $sets $cards]
+    list [dict get [lindex $overview 0] name] \
+        [dict get [lindex $overview 0] have] \
+        [dict get [lindex $overview 0] complete] \
+        [dict get [lindex $overview 1] name] \
+        [dict get [lindex $overview 1] have] \
+        [dict get [lindex $overview 1] complete]
+} -result {{Harbor 1985} 1 0 {Lanterns 1987} 1 1}
+
+test sets-5.2 {an empty list of sets has an empty overview} -body {
+    cardbox::sets::overview {} [lantern_cards]
+} -result {}
+
+# --- the want list ---------------------------------------------------------
+
+test sets-6.1 {wanted keeps the cards with a true want, in their order} -body {
+    set cards [list \
+        [sets_test_card id c1 want 1] \
+        [sets_test_card id c2 want yes] \
+        [sets_test_card id c3 want true] \
+        [sets_test_card id c4 want 0] \
+        [sets_test_card id c5 want no] \
+        [sets_test_card id c6 want maybe] \
+        [sets_test_card id c7]]
+    sets_ids [cardbox::sets::wanted $cards]
+} -result {c1 c2 c3}
+
+test sets-6.2 {an empty list has no wanted card} -body {
+    cardbox::sets::wanted {}
+} -result {}
+
+test sets-6.3 {want_count counts the cards with a true want} -body {
+    set cards [list \
+        [sets_test_card id c1 want 1] \
+        [sets_test_card id c2 want off] \
+        [sets_test_card id c3 want on] \
+        [sets_test_card id c4 want "bad"]]
+    cardbox::sets::want_count $cards
+} -result 2
+
+test sets-6.4 {set_want sets a true or a false mark} -body {
+    list [dict get [cardbox::sets::set_want [sets_test_card want 0] yes] want] \
+        [dict get [cardbox::sets::set_want [sets_test_card want 1] off] want] \
+        [dict get [cardbox::sets::set_want [sets_test_card want 1] false] want]
+} -result {1 0 0}
+
+test sets-6.5 {set_want accepts each Tcl boolean} -body {
+    set out {}
+    foreach boolean {1 0 yes no true false on off} {
+        lappend out [dict get [cardbox::sets::set_want [sets_test_card] $boolean] want]
+    }
+    set out
+} -result {1 0 1 0 1 0 1 0}
+
+test sets-6.6 {set_want ignores spaces around the boolean} -body {
+    dict get [cardbox::sets::set_want [sets_test_card] " yes "] want
+} -result 1
+
+test sets-6.7 {set_want keeps the other fields of the card} -body {
+    set card [sets_test_card player "Ñelo Brávik" want 0]
+    set out [cardbox::sets::set_want $card on]
+    list [dict get $out player] [dict get $out set] \
+        [dict get $out number] [dict get $out want]
+} -result {{Ñelo Brávik} {Lanterns 1987} 7 1}
+
+test sets-6.8 {set_want rejects a value that is not a boolean} -body {
+    cardbox::sets::set_want [sets_test_card] maybe
+} -returnCodes error -match glob -result {*want mark must be a boolean*}
+
+test sets-6.9 {set_want is stable: a second call changes nothing} -body {
+    set once [cardbox::sets::set_want [sets_test_card] yes]
+    string equal $once [cardbox::sets::set_want $once yes]
+} -result 1
+
+test sets-6.10 {toggle_want flips a true and a false mark} -body {
+    list [dict get [cardbox::sets::toggle_want [sets_test_card want 1]] want] \
+        [dict get [cardbox::sets::toggle_want [sets_test_card want 0]] want] \
+        [dict get [cardbox::sets::toggle_want [sets_test_card want yes]] want]
+} -result {0 1 0}
+
+test sets-6.11 {toggle_want makes a bad mark wanted} -body {
+    dict get [cardbox::sets::toggle_want [sets_test_card want maybe]] want
+} -result 1
+
+test sets-6.12 {two toggles give the card back} -body {
+    set card [sets_test_card want 0]
+    string equal $card [cardbox::sets::toggle_want [cardbox::sets::toggle_want $card]]
+} -result 1

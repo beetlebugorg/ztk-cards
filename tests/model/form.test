@@ -1,0 +1,409 @@
+# Tests of ui/model/form.tcl (docs/dev/spec.md, section 12, item 17).
+# ztcl test gives tcltest; there is no `package require`.
+# Each name is invented. No real player and no real team is used.
+source [file join [file dirname [info script]] .. .. core model.tcl]
+source [file join [file dirname [info script]] .. .. core grade.tcl]
+source [file join [file dirname [info script]] .. .. ui model form.tcl]
+
+# A valid card with the three required fields. The names are invented.
+proc form_test_card {args} {
+    cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7 {*}$args
+}
+
+# A form state with the three required fields.
+proc form_test_state {args} {
+    cardbox::form::new [form_test_card {*}$args]
+}
+
+# The code of the error of one field, or an empty string.
+proc form_error_code {name value} {
+    set error [cardbox::form::check $name $value]
+    if {$error eq ""} {
+        return ""
+    }
+    return [dict get $error code]
+}
+
+# The values of the choices of one field.
+proc form_choice_values {name} {
+    set out {}
+    foreach choice [cardbox::form::choices $name] {
+        lappend out [dict get $choice value]
+    }
+    return $out
+}
+
+# The fields with errors, in their order.
+proc form_error_fields {errors} {
+    set out {}
+    foreach error $errors {
+        lappend out [dict get $error field]
+    }
+    return $out
+}
+
+# --- the spec --------------------------------------------------------------
+
+test form-1.1 {the spec lists the fields of section 4 in their order} -body {
+    cardbox::form::fields
+} -result {player team year set number grade corners edges surface centering gradedBy value want notes}
+
+test form-1.2 {the spec has the four kinds} -body {
+    cardbox::form::kinds
+} -result {text multiline choice check}
+
+test form-1.3 {each field has its kind} -body {
+    set out {}
+    foreach name [cardbox::form::fields] {
+        lappend out $name [dict get [cardbox::form::field $name] kind]
+    }
+    set out
+} -result {player text team text year text set text number text grade choice corners choice edges choice surface choice centering choice gradedBy text value text want check notes multiline}
+
+test form-1.4 {only player, set, and number are required} -body {
+    set out {}
+    foreach name [cardbox::form::fields] {
+        if {[dict get [cardbox::form::field $name] required]} {
+            lappend out $name
+        }
+    }
+    set out
+} -result {player set number}
+
+test form-1.5 {a field spec has a label and choices} -body {
+    set spec [cardbox::form::field gradedBy]
+    list [dict get $spec name] [dict get $spec label] [dict get $spec kind] \
+        [dict get $spec required] [dict get $spec choices]
+} -result {gradedBy {Graded by} text 0 {}}
+
+test form-1.6 {the spec is stable} -body {
+    string equal [cardbox::form::spec] [cardbox::form::spec]
+} -result 1
+
+test form-1.7 {an unknown field is a program error} -body {
+    cardbox::form::field plyaer
+} -returnCodes error -match glob -result {*unknown field*}
+
+# --- the choices -----------------------------------------------------------
+
+test form-2.1 {the grade and the four sub-grades are the choice fields} -body {
+    set out {}
+    foreach name [cardbox::form::fields] {
+        if {[dict get [cardbox::form::field $name] kind] eq "choice"} {
+            lappend out $name
+        }
+    }
+    set out
+} -result {grade corners edges surface centering}
+
+test form-2.2 {the grade choices are the 19 grades of section 6.9} -body {
+    form_choice_values grade
+} -result {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10}
+
+test form-2.3 {the first and the last grade have their labels} -body {
+    set choices [cardbox::form::choices grade]
+    list [dict get [lindex $choices 0] label] \
+        [dict get [lindex $choices end] label]
+} -result {Poor Pristine}
+
+test form-2.4 {each grade choice has the label of core/grade.tcl} -body {
+    set same 1
+    foreach choice [cardbox::form::choices grade] {
+        set value [dict get $choice value]
+        if {[dict get $choice label] ne [cardbox::grade::label $value]} {
+            set same 0
+        }
+    }
+    set same
+} -result 1
+
+test form-2.5 {each sub-grade has the same 19 choices} -body {
+    set out {}
+    foreach name {corners edges surface centering} {
+        lappend out [form_choice_values $name]
+    }
+    set out
+} -result {{1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10} {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10} {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10} {1 1.5 2 2.5 3 3.5 4 4.5 5 5.5 6 6.5 7 7.5 8 8.5 9 9.5 10}}
+
+test form-2.6 {a field of another kind has no choices} -body {
+    list [cardbox::form::choices player] [cardbox::form::choices want] \
+        [cardbox::form::choices notes]
+} -result {{} {} {}}
+
+test form-2.7 {the choices of an unknown field are a program error} -body {
+    cardbox::form::choices plyaer
+} -returnCodes error -match glob -result {*unknown field*}
+
+# --- the check of one field ------------------------------------------------
+
+test form-3.1 {the player is required} -body {
+    form_error_code player ""
+} -result {required}
+
+test form-3.2 {the set is required} -body {
+    form_error_code set ""
+} -result {required}
+
+test form-3.3 {the number is required} -body {
+    form_error_code number ""
+} -result {required}
+
+test form-3.4 {a valid value of each field has no error} -body {
+    set ok 1
+    foreach {name value} {
+        player "Ñelo Brávik"
+        team "Bramblewick Foxes"
+        year 1987
+        set "Lanterns 1987"
+        number 7
+        grade 9.0
+        corners 8.5
+        edges 9
+        surface ""
+        centering 10
+        gradedBy "By hand"
+        value 19.95
+        want yes
+        notes {First line.
+Second line.}
+    } {
+        if {[cardbox::form::check $name $value] ne ""} {
+            set ok 0
+        }
+    }
+    set ok
+} -result 1
+
+test form-3.5 {the team must be one line} -body {
+    form_error_code team "Bramblewick\nFoxes"
+} -result {text}
+
+test form-3.6 {the year must have four digits} -body {
+    form_error_code year 87
+} -result {year_format}
+
+test form-3.7 {the year must be from 1800 to 2100} -body {
+    form_error_code year 1799
+} -result {year_range}
+
+test form-3.8 {the number must be a positive integer} -body {
+    form_error_code number 0
+} -result {number}
+
+test form-3.9 {the grade must be on the scale} -body {
+    form_error_code grade 8.3
+} -result {grade}
+
+test form-3.10 {the corners sub-grade must be on the scale} -body {
+    form_error_code corners 0
+} -result {grade}
+
+test form-3.11 {the edges sub-grade must be on the scale} -body {
+    form_error_code edges 11
+} -result {grade}
+
+test form-3.12 {the surface sub-grade must be on the scale} -body {
+    form_error_code surface 8.25
+} -result {grade}
+
+test form-3.13 {the centering sub-grade must be on the scale} -body {
+    form_error_code centering 10.5
+} -result {grade}
+
+test form-3.14 {the graded-by text must be one line} -body {
+    form_error_code gradedBy "By\nhand"
+} -result {text}
+
+test form-3.15 {the value must be a non-negative number} -body {
+    form_error_code value -1
+} -result {value}
+
+test form-3.16 {the want mark must be a boolean} -body {
+    form_error_code want maybe
+} -result {boolean}
+
+test form-3.17 {the notes must have no control character} -body {
+    form_error_code notes "First\aSecond"
+} -result {notes}
+
+test form-3.18 {a name outside ASCII is valid} -body {
+    cardbox::form::check player "Ñelo Brávik"
+} -result {}
+
+test form-3.19 {notes outside ASCII are valid} -body {
+    cardbox::form::check notes "Tarjeta del niño"
+} -result {}
+
+test form-3.20 {the error of a field has the field, the code, and the message} -body {
+    set error [cardbox::form::check year 1799]
+    list [lsort [dict keys $error]] [dict get $error field] \
+        [dict get $error code] [dict get $error message]
+} -result {{code field message} year year_range {The year must be from 1800 to 2100.}}
+
+test form-3.21 {a check of one field sees only its own value} -body {
+    cardbox::form::check player "Tavi Rook"
+} -result {}
+
+test form-3.22 {a check of an unknown field is a program error} -body {
+    cardbox::form::check plyaer "Tavi Rook"
+} -returnCodes error -match glob -result {*unknown field*}
+
+# --- the errors of the whole form ------------------------------------------
+
+test form-4.1 {the errors come in the order of the fields} -body {
+    form_error_fields [cardbox::form::errors \
+        [cardbox::model::new player "" year no]]
+} -result {player year set number}
+
+test form-4.2 {a valid state has no errors} -body {
+    cardbox::form::errors [form_test_state]
+} -result {}
+
+# --- the state -------------------------------------------------------------
+
+test form-5.1 {a new form has the defaults of the card model} -body {
+    string equal [cardbox::form::new] [cardbox::model::defaults]
+} -result 1
+
+test form-5.2 {an edit form starts with the stored values} -body {
+    set state [cardbox::form::new \
+        [form_test_card id c1-fixed grade 9.0 photoFront c1-front.jpg]]
+    list [dict get $state id] [dict get $state grade] \
+        [dict get $state photoFront]
+} -result {c1-fixed 9 c1-front.jpg}
+
+test form-5.3 {with_field changes one field and leaves the state as it was} -body {
+    set state [cardbox::form::new]
+    set changed [cardbox::form::with_field $state player "Tavi Rook"]
+    list [dict get $changed player] [dict get $state player]
+} -result {{Tavi Rook} {}}
+
+test form-5.4 {with_field keeps a bad value while the user types} -body {
+    set state [cardbox::form::with_field [cardbox::form::new] year 87]
+    dict get $state year
+} -result {87}
+
+test form-5.5 {with_field rejects an unknown field} -body {
+    cardbox::form::with_field [cardbox::form::new] plyaer "Tavi Rook"
+} -returnCodes error -match glob -result {*unknown field*}
+
+# --- the suggested grade ---------------------------------------------------
+
+test form-6.1 {no sub-grade gives no suggestion} -body {
+    cardbox::form::suggest [cardbox::form::new]
+} -result {}
+
+test form-6.2 {the suggestion is the mean of the sub-grades} -body {
+    cardbox::form::suggest [form_test_state corners 9 edges 9 surface 9 centering 9]
+} -result {9}
+
+test form-6.3 {the suggestion is no more than the lowest sub-grade plus 1} -body {
+    cardbox::form::suggest [form_test_state corners 10 edges 10 surface 10 centering 1]
+} -result {2}
+
+test form-6.4 {an absent sub-grade does not count} -body {
+    cardbox::form::suggest [form_test_state corners 9]
+} -result {9}
+
+test form-6.5 {a bad sub-grade gives no suggestion} -body {
+    cardbox::form::suggest [form_test_state corners 8.3]
+} -result {}
+
+# --- save ------------------------------------------------------------------
+
+test form-7.1 {save makes a new card from the state} -body {
+    set result [cardbox::form::save [form_test_state] 1700000000 form-seed]
+    set card [dict get $result card]
+    list [dict get $result ok] [dict get $result errors] \
+        [dict get $card player] [dict get $card set] \
+        [dict get $card number]
+} -result {1 {} {Tavi Rook} {Lanterns 1987} 7}
+
+test form-7.2 {a new card gets the id of its time and seed} -body {
+    set result [cardbox::form::save [form_test_state] 1700000000 form-seed]
+    dict get $result card id
+} -result {cs44we8-rdbrm1hm7ag5}
+
+test form-7.3 {the same time and seed give the same card} -body {
+    set first [cardbox::form::save [form_test_state] 1700000000 form-seed]
+    set second [cardbox::form::save [form_test_state] 1700000000 form-seed]
+    string equal [dict get $first card] [dict get $second card]
+} -result 1
+
+test form-7.4 {another seed gives another id} -body {
+    set first [cardbox::form::save [form_test_state] 1700000000 form-seed]
+    set second [cardbox::form::save [form_test_state] 1700000000 other-seed]
+    expr {[dict get $first card id] ne [dict get $second card id]}
+} -result 1
+
+test form-7.5 {a new card needs the time and the seed} -body {
+    cardbox::form::save [form_test_state]
+} -returnCodes error -match glob -result {*new card needs the time and the seed*}
+
+test form-7.6 {save rejects a time without a seed} -body {
+    cardbox::form::save [form_test_state] 1700000000
+} -returnCodes error -match glob -result {*give the state, then the time and the seed*}
+
+test form-7.7 {a bad state gives the errors and no card} -body {
+    set result [cardbox::form::save [form_test_state year 87] \
+        1700000000 form-seed]
+    list [dict get $result ok] [dict get $result card] \
+        [form_error_fields [dict get $result errors]]
+} -result {0 {} year}
+
+test form-7.8 {a bad state gives its errors without a time and a seed} -body {
+    set result [cardbox::form::save [form_test_state year 87]]
+    list [dict get $result ok] [form_error_fields [dict get $result errors]]
+} -result {0 year}
+
+test form-7.9 {an edited card keeps its id and needs no time or seed} -body {
+    set result [cardbox::form::save [form_test_state id c1-fixed]]
+    list [dict get $result ok] [dict get $result card id]
+} -result {1 c1-fixed}
+
+test form-7.10 {save keeps the photos of an edited card} -body {
+    set state [form_test_state id c1-fixed photoFront c1-front.jpg \
+        photoBack c1-back.jpg]
+    set state [cardbox::form::with_field $state team "Bramblewick Foxes"]
+    set card [dict get [cardbox::form::save $state] card]
+    list [dict get $card team] [dict get $card photoFront] \
+        [dict get $card photoBack]
+} -result {{Bramblewick Foxes} c1-front.jpg c1-back.jpg}
+
+test form-7.11 {save trims the text and gives the grade its canonical form} -body {
+    set state [cardbox::form::new]
+    set state [cardbox::form::with_field $state player "  Tavi Rook  "]
+    set state [cardbox::form::with_field $state set " Lanterns 1987 "]
+    set state [cardbox::form::with_field $state number " 7 "]
+    set state [cardbox::form::with_field $state team "  Bramblewick Foxes "]
+    set state [cardbox::form::with_field $state grade 9.0]
+    set card [dict get [cardbox::form::save $state 1700000000 form-seed] card]
+    list [dict get $card player] [dict get $card set] \
+        [dict get $card number] [dict get $card team] \
+        [dict get $card grade]
+} -result {{Tavi Rook} {Lanterns 1987} 7 {Bramblewick Foxes} 9}
+
+test form-7.12 {save keeps a value of money exact, with no float} -body {
+    set state [form_test_state value 19.95]
+    set card [dict get [cardbox::form::save $state 1700000000 form-seed] card]
+    dict get $card value
+} -result {19.95}
+
+test form-7.13 {save keeps a value with a leading zero} -body {
+    set state [form_test_state value 0.10]
+    set card [dict get [cardbox::form::save $state 1700000000 form-seed] card]
+    dict get $card value
+} -result {0.10}
+
+test form-7.14 {save does not change the state} -body {
+    set state [form_test_state]
+    set result [cardbox::form::save $state 1700000000 form-seed]
+    list [dict get $state id] [dict get $result card id]
+} -result {{} cs44we8-rdbrm1hm7ag5}
+
+test form-7.15 {save keeps text outside ASCII} -body {
+    set state [form_test_state player "Ñelo Brávik" notes "Tarjeta del niño"]
+    set result [cardbox::form::save $state 1700000000 form-seed]
+    list [dict get $result ok] [dict get $result card player] \
+        [dict get $result card notes]
+} -result {1 {Ñelo Brávik} {Tarjeta del niño}}

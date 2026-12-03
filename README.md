@@ -1,10 +1,10 @@
 # Cardbox
 
-**A collection of baseball cards, on each screen.** Cardbox is the sample app of ztk: one code base gives a desktop UI, a Tk mobile UI, native phone screens, and a command line program. Each file shows one API of ztk or ztcl.
+**A collection of baseball cards, on each screen.** Cardbox is the sample app of ztk. The plan: one code base gives a desktop UI, a Tk mobile UI, native phone screens, and a command line program, and each file shows one API of ztk or ztcl. Today the repository has the core rules only. The status below gives the parts that exist.
 
-**API map:** <https://beetlebug.org/ztk-cards/api-map/>
+**API map:** <https://beetlebug.org/ztk-cards/api-map/> (item 50 makes it; the page does not exist yet)
 
-**Docs:** <https://beetlebug.org/ztk-cards/>
+**Docs:** <https://beetlebug.org/ztk-cards/> (item 49 makes the site; the site does not exist yet)
 
 ## Install
 
@@ -15,7 +15,7 @@ git clone https://github.com/beetlebugorg/ztk-cards
 cd ztk-cards
 ```
 
-`ztcl` runs the core and the tests. `ztk` runs the GUI. `ztcl build` makes `build/cardbox` from `ztcl.project`.
+`ztcl` runs the core and the tests. `ztk` runs the GUI when it exists.
 
 ## Example
 
@@ -23,40 +23,35 @@ A card is a dict. The model normalizes it and reports the errors. Save this as `
 
 ```tcl
 source core/model.tcl
-set card [cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7]
-cardbox::model::validate $card
-;# {}
+set card [cardbox::model::new player "Tavi Rook" set "Lanterns 1987" number 7a]
+foreach error [cardbox::model::validate $card] {
+    puts [dict get $error message]
+}
 ```
 
 Run it, then run the tests:
 
 ```sh
-ztcl --allow file,channels example.tcl
+ztcl --allow channels example.tcl
 ztcl test
 ```
 
-```sh
-ztcl test
-```
+The output of the example is:
 
-`main.tcl` starts the GUI when Tk is present and the CLI otherwise:
-
-```sh
-ztk main.tcl
+```text
+The number must be a positive integer.
 ```
 
 ## Documentation
 
-- [API map](https://beetlebug.org/ztk-cards/api-map/): each API area and the file that shows it.
-- [Install](https://beetlebug.org/ztk-cards/install/): ztcl, ztk, and the first run.
-- [Tutorial](https://beetlebug.org/ztk-cards/tutorial/01-project/): the project, the model, the CLI, the view models, the Tk UIs, the switch, the native UI, and the bundles.
-- [Guides](https://beetlebug.org/ztk-cards/guides/seam/): the seam, the switch, the native renderer, the sandbox, animation, and testing.
-- [Reference](https://beetlebug.org/ztk-cards/reference/data/): the CLI, the store format, CSV, JSON, and the files.
 - [docs/dev/spec.md](docs/dev/spec.md): the approved design and the 60 work items.
+- A README in each folder gives its purpose, its files, and its rules.
+
+The docs site comes with items 49 to 56: the API map, install, a tutorial, guides, platform pages, and a reference.
 
 ## Status
 
-Cardbox is in design. The repository has the repo file set, the project and its start, the card model, and the folder READMEs. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, the sample data, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
+Cardbox is in its first work items. The repository has the repo file set, the project and its start, the folder READMEs, and these parts of `core/`: the card model, the grade, the value, and the filter. `ui/app.tcl` is a stub, and the CLI does not exist yet. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, the sample data, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
 
 ## Contributing
 

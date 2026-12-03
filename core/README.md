@@ -6,7 +6,7 @@ The model, the rules, the store, and import and export. This folder has no UI. T
 
 | File | Item | What it holds |
 |---|---|---|
-| `model.tcl` | 3 | The card record, normalize, validation, ids, and photo names. It is in the repository. |
+| `model.tcl` | 3 | The card record, normalize, validation, ids, and photo names. |
 | `grade.tcl` | 4 | The scale, the labels, the sub-grade rule, and centering. |
 | `value.tcl` | 5 | Value by grade and totals. |
 | `filter.tcl` | 6 | The query language, filter, and sort. |
@@ -18,6 +18,8 @@ The model, the rules, the store, and import and export. This folder has no UI. T
 | `sample.tcl` | 10 | The sample collection from `data/`. |
 | `checklist.tcl` | 11 | The PDF checklist. |
 | `prices.tcl` | 43 | The price sheet. It is off until the user types a URL. |
+
+Today the folder has `model.tcl`, `grade.tcl`, `value.tcl`, and `filter.tcl`. Each other file comes with its item.
 
 ## Rules
 

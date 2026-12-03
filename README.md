@@ -1,6 +1,6 @@
 # Cardbox
 
-**A collection of baseball cards, on each screen.** Cardbox is the sample app of ztk. The plan: one code base gives a desktop UI, a Tk mobile UI, native phone screens, and a command line program, and each file shows one API of ztk or ztcl. Today the repository has the core rules only. The status below gives the parts that exist.
+**A collection of baseball cards, on each screen.** Cardbox is the sample app of ztk. The plan: one code base gives a desktop UI, a Tk mobile UI, native phone screens, and a command line program, and each file shows one API of ztk or ztcl. Today the repository has the core rules and the sample data only. The status below gives the parts that exist.
 
 **API map:** <https://beetlebug.org/ztk-cards/api-map/> (item 50 makes it; the page does not exist yet)
 
@@ -51,7 +51,7 @@ The docs site comes with items 49 to 56: the API map, install, a tutorial, guide
 
 ## Status
 
-Cardbox is in its first work items. The repository has the repo file set, the project and its start, the folder READMEs, and these parts of `core/`: the card model, the grade, the value, the filter, CSV and JSON in and out, and the PDF checklist. `ui/model/` has the session and the form spec. `ui/app.tcl` is a stub, and the CLI does not exist yet. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, the sample data, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
+Cardbox is in its first work items. The repository has the repo file set, the project and its start, the folder READMEs, and these parts of `core/`: the card model, the grade, the value, the filter, CSV and JSON in and out, the PDF checklist, and the sample collection. `data/` has the word lists and the sample data, and `ui/model/` has the session and the form spec. `ui/app.tcl` is a stub, and the CLI does not exist yet. The items of section 12 of the spec add the CLI, the store, the view models, the UIs, and the docs site. The [issues](https://github.com/beetlebugorg/ztk-cards/issues) and the milestone v0.1.0 hold the work.
 
 ## Contributing
 

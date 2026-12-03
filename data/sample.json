@@ -1,0 +1,167 @@
+{
+  "sets": [
+    {
+      "name": "Lanterns 1987",
+      "size": 24
+    },
+    {
+      "name": "Comets 1994",
+      "size": 18
+    },
+    {
+      "name": "Herons 2001",
+      "size": 12
+    }
+  ],
+  "cards": [
+    {
+      "id": "sample-1",
+      "player": "Tavi Rook",
+      "team": "Bramblewick Foxes",
+      "year": "1987",
+      "set": "Lanterns 1987",
+      "number": "7",
+      "grade": "8.5",
+      "corners": "9",
+      "edges": "8.5",
+      "surface": "9",
+      "centering": "8",
+      "gradedBy": "By hand",
+      "value": "42.50",
+      "want": true,
+      "notes": "A first card of the invented collection."
+    },
+    {
+      "id": "sample-2",
+      "player": "Ñelo Brávik",
+      "team": "Mosswick Herons",
+      "year": "1987",
+      "set": "Lanterns 1987",
+      "number": "12",
+      "grade": "",
+      "value": "",
+      "want": false,
+      "notes": "The name has letters outside ASCII."
+    },
+    {
+      "id": "sample-3",
+      "player": "Ilsa Quill",
+      "team": "Tarnwick Comets",
+      "year": "1987",
+      "set": "Lanterns 1987",
+      "number": "3",
+      "grade": "9",
+      "value": "80.00",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-4",
+      "player": "Cato Wren",
+      "team": "Dunmore Otters",
+      "year": "1987",
+      "set": "Lanterns 1987",
+      "number": "21",
+      "grade": "7.5",
+      "value": "",
+      "want": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-5",
+      "player": "Junie Vale",
+      "team": "Bramblewick Foxes",
+      "year": "1994",
+      "set": "Comets 1994",
+      "number": "5",
+      "grade": "8",
+      "value": "30.00",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-6",
+      "player": "Mira Voss",
+      "team": "Tarnwick Comets",
+      "year": "1994",
+      "set": "Comets 1994",
+      "number": "12",
+      "grade": "9.5",
+      "value": "120.00",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-7",
+      "player": "Oren Pike",
+      "team": "Mosswick Herons",
+      "year": "1994",
+      "set": "Comets 1994",
+      "number": "8",
+      "grade": "",
+      "value": "",
+      "want": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-8",
+      "player": "Bex Hollow",
+      "team": "Dunmore Otters",
+      "year": "1994",
+      "set": "Comets 1994",
+      "number": "19",
+      "grade": "6.5",
+      "value": "15.00",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-9",
+      "player": "Sable Fenwick",
+      "team": "Quillhaven Kestrels",
+      "year": "2001",
+      "set": "Herons 2001",
+      "number": "2",
+      "grade": "8.5",
+      "value": "55.00",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-10",
+      "player": "Lio Rill",
+      "team": "Duskmere Drakes",
+      "year": "2001",
+      "set": "Herons 2001",
+      "number": "14",
+      "grade": "9",
+      "value": "",
+      "want": true,
+      "notes": ""
+    },
+    {
+      "id": "sample-11",
+      "player": "Ondine Thorne",
+      "team": "Alderfen Badgers",
+      "year": "2001",
+      "set": "Herons 2001",
+      "number": "27",
+      "grade": "",
+      "value": "",
+      "want": false,
+      "notes": ""
+    },
+    {
+      "id": "sample-12",
+      "player": "Vesper Alder",
+      "team": "Cloverdyke Moths",
+      "year": "2001",
+      "set": "Herons 2001",
+      "number": "33",
+      "grade": "7",
+      "value": "22.00",
+      "want": false,
+      "notes": ""
+    }
+  ]
+}

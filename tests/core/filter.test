@@ -356,3 +356,8 @@ test filter-5.12 {an unknown sort key is an error} -body {
 test filter-5.13 {a bad direction is an error} -body {
     cardbox::filter::sort $::cards year sideways
 } -returnCodes error -match glob -result {*direction*}
+test filter-6.1 {grade:9 matches a grade of 9.0, and grade:9.0 matches 9} -body {
+    set cards [list [list id g1 grade 9.0] [list id g2 grade 9] [list id g3 grade 9.5]]
+    list [ids [cardbox::filter::select $cards grade:9]] \
+        [ids [cardbox::filter::select $cards grade:9.0]]
+} -result {{g1 g2} {g1 g2}}

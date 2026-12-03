@@ -1,18 +1,21 @@
 # What this shows: the collection screen: sections, rows, search, and actions.
-# APIs: Tcl core only: dict, expr, join, string, switch. No Tk, no native call,
+# APIs: Tcl core only: dict, expr, join, string, switch, return -code error. No Tk, no native call,
 #   no clock, no file, and no random.
 # Platforms: each. A renderer draws the rows and applies the actions.
 # SPDX-License-Identifier: MIT
 
 # The collection view model of Cardbox (docs/dev/spec.md, sections 4, 6.1, 12).
 #
-# This file needs core/grade.tcl, core/filter.tcl, and ui/model/session.tcl.
+# This file needs core/grade.tcl, core/filter.tcl, and core/sets.tcl.
 # Load them before it, in this order, as the tests of tests/model/ do:
 #
 #     source core/grade.tcl
 #     source core/filter.tcl
-#     source ui/model/session.tcl
+#     source core/sets.tcl
 #     source ui/model/collection.tcl
+#
+# A tap on a row opens the card: the renderer gives the `id` of the row
+# to cardbox::session::open_card and applies that intent to the session.
 #
 # A row is a dict with `id`, `text`, `detail`, `symbol`, `accessory`,
 # `indent`, `want`, and `actions`. `text` is the player, and `detail` joins
@@ -39,7 +42,7 @@ namespace eval cardbox::collection {
     # The title of the section of cards that have no set.
     variable no_set_title {No set}
 
-    namespace export sort_keys rows search sections actions open perform
+    namespace export sort_keys rows sections actions perform
 }
 
 # cardbox::collection::sort_keys
@@ -50,22 +53,15 @@ proc cardbox::collection::sort_keys {} {
     return $sort_keys
 }
 
-# cardbox::collection::rows cards ?sortKey ?direction??
-#
-# Returns one row dict for each card, in the order of the cards. A sort key
-# of number, year, grade, or value sorts the rows; the direction is `asc`
-# (the default) or `desc`. A card with no value for the sort key goes last
-# in each direction, as in core/filter.tcl.
-proc cardbox::collection::rows {cards {sortKey {}} {direction asc}} {
-    return [RowsOf [Ordered $cards $sortKey $direction]]
-}
-
-# cardbox::collection::search cards query ?sortKey ?direction??
+# cardbox::collection::rows cards ?query? ?sortKey? ?direction?
 #
 # Returns the row dicts of the cards that match the query, in their order.
-# The query is the query language of core/filter.tcl. An empty query matches
-# each card. A bad query is an error.
-proc cardbox::collection::search {cards query {sortKey {}} {direction asc}} {
+# The query is the query language of core/filter.tcl, and an empty query
+# matches each card. A sort key of number, year, grade, or value sorts the
+# rows; the direction is `asc` (the default) or `desc`. A card with no
+# value for the sort key goes last in each direction, as in
+# core/filter.tcl. A bad query, sort key, or direction is an error.
+proc cardbox::collection::rows {cards {query {}} {sortKey {}} {direction asc}} {
     return [RowsOf [cardbox::filter::find $cards $query $sortKey $direction]]
 }
 
@@ -115,14 +111,6 @@ proc cardbox::collection::actions {card} {
         [dict create name delete label Delete style destructive]]
 }
 
-# cardbox::collection::open id
-#
-# Returns the navigation intent to open a card, for a renderer to apply to
-# the session. The id has the form of core/model.tcl.
-proc cardbox::collection::open {id} {
-    return [cardbox::session::open_card $id]
-}
-
 # cardbox::collection::perform cards id action
 #
 # Returns the cards after the action. `want` toggles the want mark of the
@@ -135,7 +123,7 @@ proc cardbox::collection::perform {cards id action} {
             set out {}
             foreach card $cards {
                 if {[Field $card id] eq $id} {
-                    dict set card want [expr {[WantValue $card] ? 0 : 1}]
+                    set card [cardbox::sets::toggle_want $card]
                 }
                 lappend out $card
             }
@@ -151,20 +139,13 @@ proc cardbox::collection::perform {cards id action} {
             return $out
         }
         default {
-            error "cardbox::collection::perform: unknown action \"$action\""
+            return -code error -errorcode {CARDBOX COLLECTION action} \
+                "cardbox::collection::perform: unknown action \"$action\""
         }
     }
 }
 
 # --- private helpers -------------------------------------------------------
-
-# The cards in their order, sorted when a sort key is given.
-proc cardbox::collection::Ordered {cards sortKey direction} {
-    if {$sortKey eq ""} {
-        return $cards
-    }
-    return [cardbox::filter::sort $cards $sortKey $direction]
-}
 
 # One row dict for each card.
 proc cardbox::collection::RowsOf {cards} {

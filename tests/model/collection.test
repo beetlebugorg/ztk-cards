@@ -4,6 +4,7 @@
 source [file join [file dirname [info script]] .. .. core model.tcl]
 source [file join [file dirname [info script]] .. .. core grade.tcl]
 source [file join [file dirname [info script]] .. .. core filter.tcl]
+source [file join [file dirname [info script]] .. .. core sets.tcl]
 source [file join [file dirname [info script]] .. .. ui model session.tcl]
 source [file join [file dirname [info script]] .. .. ui model collection.tcl]
 
@@ -109,20 +110,20 @@ test collection-2.7 {a bad want mark is false in a row} -body {
 } -result {0 Want}
 
 test collection-2.8 {rows sorts by year, and a card with no year is last} -body {
-    collection_ids [cardbox::collection::rows $::cards year]
+    collection_ids [cardbox::collection::rows $::cards {} year]
 } -result {c1 c3 c5 c2 c6 c4}
 
 test collection-2.9 {rows sorts by number} -body {
-    collection_ids [cardbox::collection::rows $::cards number]
+    collection_ids [cardbox::collection::rows $::cards {} number]
 } -result {c4 c3 c1 c5 c6 c2}
 
 test collection-2.10 {rows sorts by value, and a card with no value is last} -body {
-    list [collection_ids [cardbox::collection::rows $::cards value asc]] \
-        [collection_ids [cardbox::collection::rows $::cards value desc]]
+    list [collection_ids [cardbox::collection::rows $::cards {} value asc]] \
+        [collection_ids [cardbox::collection::rows $::cards {} value desc]]
 } -result {{c3 c1 c6 c2 c4 c5} {c2 c6 c1 c3 c4 c5}}
 
 test collection-2.11 {rows rejects an unknown sort key} -body {
-    cardbox::collection::rows $::cards team
+    cardbox::collection::rows $::cards {} team
 } -returnCodes error -match glob -result {*unknown sort key*}
 
 # --- the sections ----------------------------------------------------------
@@ -175,35 +176,35 @@ test collection-3.8 {sections rejects a bad query and a bad sort key} -body {
 # --- the search ------------------------------------------------------------
 
 test collection-4.1 {an empty query gives every row in card order} -body {
-    collection_ids [cardbox::collection::search $::cards ""]
+    collection_ids [cardbox::collection::rows $::cards ""]
 } -result {c1 c2 c3 c4 c5 c6}
 
 test collection-4.2 {a bare word searches the player, team, set, and notes} -body {
-    collection_ids [cardbox::collection::search $::cards herons]
+    collection_ids [cardbox::collection::rows $::cards herons]
 } -result {c2 c5}
 
 test collection-4.3 {a comparison searches a number field} -body {
-    collection_ids [cardbox::collection::search $::cards grade>=9]
+    collection_ids [cardbox::collection::rows $::cards grade>=9]
 } -result {c2 c4 c6}
 
 test collection-4.4 {the want query gives the wanted cards} -body {
-    collection_ids [cardbox::collection::search $::cards want]
+    collection_ids [cardbox::collection::rows $::cards want]
 } -result {c2 c5}
 
 test collection-4.5 {a query with a quoted set name gives that set} -body {
-    collection_ids [cardbox::collection::search $::cards {set:"Lanterns 1987"}]
+    collection_ids [cardbox::collection::rows $::cards {set:"Lanterns 1987"}]
 } -result {c1 c3 c5}
 
 test collection-4.6 {a query matches text outside ASCII} -body {
-    collection_ids [cardbox::collection::search $::cards ñandú]
+    collection_ids [cardbox::collection::rows $::cards ñandú]
 } -result {c6}
 
-test collection-4.7 {search sorts the rows by the sort key} -body {
-    collection_ids [cardbox::collection::search $::cards lanterns number]
+test collection-4.7 {a query and a sort key give the rows of the query in sort order} -body {
+    collection_ids [cardbox::collection::rows $::cards lanterns number]
 } -result {c3 c1 c5}
 
-test collection-4.8 {search rejects a bad query} -body {
-    cardbox::collection::search $::cards grade>=x
+test collection-4.8 {rows rejects a bad query} -body {
+    cardbox::collection::rows $::cards grade>=x
 } -returnCodes error -match glob -result {*not a number*}
 
 # --- the actions -----------------------------------------------------------
@@ -223,20 +224,13 @@ test collection-5.3 {a bad want mark gives the Want action} -body {
 
 # --- open ------------------------------------------------------------------
 
-test collection-6.1 {open gives the navigation intent of a card} -body {
-    cardbox::collection::open c1
-} -result {kind open-card id c1}
-
-test collection-6.2 {the intent opens the card in a session} -body {
+test collection-6.2 {the id of a row opens the card in a session} -body {
+    set row [lindex [cardbox::collection::rows $::cards] 0]
     set session [cardbox::session::apply [cardbox::session::new] \
-        [cardbox::collection::open c1]]
+        [cardbox::session::open_card [dict get $row id]]]
     list [cardbox::session::card_id $session] \
         [cardbox::session::can_go_back? $session]
 } -result {c1 1}
-
-test collection-6.3 {open rejects an id outside the form of the model} -body {
-    cardbox::collection::open "card 12"
-} -returnCodes error -match glob -result {*bad card id*}
 
 # --- perform ---------------------------------------------------------------
 
@@ -279,6 +273,11 @@ test collection-7.7 {want turns a bad mark into a wanted mark} -body {
     set cards [list [collection_test_card id c9 player "Pax Fable" want maybe]]
     dict get [lindex [cardbox::collection::perform $cards c9 want] 0] want
 } -result 1
+
+test collection-7.9 {an unknown action gives the error code CARDBOX COLLECTION} -body {
+    catch {cardbox::collection::perform $::cards c1 star} message options
+    dict get $options -errorcode
+} -result {CARDBOX COLLECTION action}
 
 test collection-7.8 {perform rejects an unknown action} -body {
     cardbox::collection::perform $::cards c1 archive

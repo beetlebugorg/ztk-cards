@@ -255,3 +255,25 @@ test jsonio-5.4 {normalize of a parsed card is stable} -body {
     set card [lindex [cardbox::jsonio::parse [json_fixture cards.json]] 1]
     string equal $card [cardbox::model::normalize $card]
 } -result 1
+# --- hostile input ---------------------------------------------------------
+
+test jsonio-6.1 {nesting past the limit of ztcl::json is an error} -body {
+    set text "[string repeat \[ 600][string repeat \] 600]"
+    list [catch {cardbox::jsonio::parse $text} message] $message
+} -match glob -result {1 {invalid JSON:*deeper than 512}}
+
+test jsonio-6.2 {a deep value in a card is an error of that field} -body {
+    set deep "[string repeat \[ 500][string repeat \] 500]"
+    set text "\[{\"player\": \"A\", \"set\": \"S\", \"number\": \"1\", \"notes\": $deep}\]"
+    list [catch {cardbox::jsonio::parse $text} message] $message
+} -result {1 {line 1: the field "notes" must be text, a number, or null}}
+
+test jsonio-6.3 {a field longer than the limit is an error, not a crash} -body {
+    set text "\[{\"player\": \"[string repeat x 65537]\", \"set\": \"S\", \"number\": \"1\"}\]"
+    list [catch {cardbox::jsonio::parse $text} message] $message
+} -result {1 {line 1: the field "player" is longer than 65536 characters}}
+
+test jsonio-6.4 {the error code of a syntax error has the line} -body {
+    catch {cardbox::jsonio::parse "\[\n\n  \{,\n\]"} message options
+    dict get $options -errorcode
+} -result {CARDBOX DATA 3}

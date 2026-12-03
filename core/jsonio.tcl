@@ -21,11 +21,17 @@
 # stand for a text field, and null stands for an empty optional field.
 # `want` takes a boolean, a number, or a boolean word of Tcl. Each card is
 # normalized. A bad JSON text, a bad card, or an invalid card is an error;
-# an error of a card starts with "line N:".
+# an error of a card starts with "line N:", and its error code is
+# {CARDBOX DATA N}. A key that is not a field of the model is an error: the
+# import refuses it and does not drop it. A text longer than `max_field`
+# characters is an error.
 
 package require ztcl::json
 
 namespace eval cardbox::jsonio {
+    # The longest field, in characters, that an import takes.
+    variable max_field 65536
+
     namespace export parse serialize
 }
 
@@ -34,10 +40,21 @@ namespace eval cardbox::jsonio {
 # Returns the cards of a JSON text, in their order. An empty array gives an
 # empty list.
 proc cardbox::jsonio::parse {text} {
-    if {[catch {ztcl::json::parse -typed -null {} $text} typed]} {
-        error "invalid JSON: $typed"
+    if {[catch {ztcl::json::parse -typed -null {} $text} typed options]} {
+        # The error code of a syntax error is {ZT JSON SYNTAX LINE COLUMN}.
+        set code [dict get $options -errorcode]
+        set line 1
+        if {[lrange $code 0 2] eq {ZT JSON SYNTAX}} {
+            set line [lindex $code 3]
+        }
+        return -code error -errorcode [list CARDBOX DATA $line] \
+            "invalid JSON: $typed"
     }
-    set lines [CardLines $text]
+    # The scan for lines recurses. On a deep value it can fail before
+    # NodeCard refuses that value, so each card then gets line 1.
+    if {[catch {CardLines $text} lines]} {
+        set lines {}
+    }
     set type [lindex $typed 0]
     set value [lindex $typed 1]
 
@@ -47,7 +64,7 @@ proc cardbox::jsonio::parse {text} {
         lassign [FindMember $value cards] found cards_node
         if {$found} {
             if {$cards_node eq "null" || [lindex $cards_node 0] ne "array"} {
-                error "line [FirstLine $lines]: the \"cards\" member must be an array"
+                DataError [FirstLine $lines] "the \"cards\" member must be an array"
             }
             set nodes [lindex $cards_node 1]
         } else {
@@ -55,7 +72,7 @@ proc cardbox::jsonio::parse {text} {
             set nodes [list $typed]
         }
     } else {
-        error "line [FirstLine $lines]: the JSON must be an array of cards, one card object, or an object with a \"cards\" array"
+        DataError [FirstLine $lines] "the JSON must be an array of cards, one card object, or an object with a \"cards\" array"
     }
 
     set cards {}
@@ -113,7 +130,8 @@ proc cardbox::jsonio::serialize {cards {option {}}} {
 
 # The error of a data file. The CLI of section 7 prints the line.
 proc cardbox::jsonio::DataError {line message} {
-    error "line $line: $message"
+    return -code error -errorcode [list CARDBOX DATA $line] \
+        "line $line: $message"
 }
 
 # The messages of the validation errors of one record.
@@ -186,6 +204,10 @@ proc cardbox::jsonio::NodeValue {node field line} {
     lassign $node type value
     switch -- $type {
         string - number {
+            variable max_field
+            if {[string length $value] > $max_field} {
+                DataError $line "the field \"$field\" is longer than $max_field characters"
+            }
             return $value
         }
         bool {

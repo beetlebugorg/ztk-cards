@@ -19,9 +19,19 @@
 # or space at an end. A quote in a field is doubled.
 #
 # `parse` returns normalized cards. `serialize` returns CSV text. A bad CSV
-# or an invalid card is an error whose message starts with "line N:".
+# or an invalid card is an error whose message starts with "line N:". Its
+# error code is {CARDBOX DATA N}, so a caller can read the line. A field
+# longer than `max_field` characters is an error.
+#
+# A spreadsheet runs a cell that starts with =, +, -, or @ as a formula.
+# The export keeps each text exactly as it is, so that an import gives the
+# same cards. Open the file as text, or import it as text, in a
+# spreadsheet. Test csvio-6.2 checks this rule.
 
 namespace eval cardbox::csvio {
+    # The longest field, in characters, that an import takes.
+    variable max_field 65536
+
     namespace export columns parse serialize
 }
 
@@ -72,6 +82,7 @@ proc cardbox::csvio::parse {text} {
         }
         set card [cardbox::model::new]
         foreach name $names value $values {
+            CheckLength $line $name $value
             dict set card $name $value
         }
         set card [cardbox::model::normalize $card]
@@ -117,7 +128,16 @@ proc cardbox::csvio::serialize {cards} {
 
 # The error of a data file. The CLI of section 7 prints the line.
 proc cardbox::csvio::DataError {line message} {
-    error "line $line: $message"
+    return -code error -errorcode [list CARDBOX DATA $line] \
+        "line $line: $message"
+}
+
+# An error for a field that is longer than max_field.
+proc cardbox::csvio::CheckLength {line name value} {
+    variable max_field
+    if {[string length $value] > $max_field} {
+        DataError $line "the field \"$name\" is longer than $max_field characters"
+    }
 }
 
 # The messages of the validation errors of one record.
@@ -220,11 +240,11 @@ proc cardbox::csvio::ParseRows {text} {
                 set row_line $line
                 continue
             }
-            error "line $line: a character follows a closing quote"
+            DataError $line "a character follows a closing quote"
         }
         if {$char eq "\""} {
             if {$field ne ""} {
-                error "line $line: a quote is in an unquoted field"
+                DataError $line "a quote is in an unquoted field"
             }
             set in_quotes 1
             set quoted 1

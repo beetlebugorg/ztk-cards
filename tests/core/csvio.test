@@ -219,3 +219,37 @@ test csvio-5.3 {normalize of a parsed card is stable} -body {
     set card [lindex [cardbox::csvio::parse [csv_fixture cards.csv]] 0]
     string equal $card [cardbox::model::normalize $card]
 } -result 1
+# --- hostile input ---------------------------------------------------------
+
+test csvio-6.1 {a row with too many fields is an error with its line} -body {
+    list [catch {cardbox::csvio::parse "player,set,number\nA,S,1,x,y\n"} message] \
+        $message
+} -result {1 {line 2: 5 fields, but the header has 3}}
+
+test csvio-6.2 {a cell that starts with = + - or @ is kept exactly} -body {
+    set cards {}
+    foreach text {=1+1 +1 -1 @SUM(A1)} {
+        lappend cards [csv_test_card team $text]
+    }
+    set again [cardbox::csvio::parse [cardbox::csvio::serialize $cards]]
+    set out {}
+    foreach card $again {
+        lappend out [dict get $card team]
+    }
+    set out
+} -result {=1+1 +1 -1 @SUM(A1)}
+
+test csvio-6.3 {a field longer than the limit is an error, not a crash} -body {
+    set text "player,set,number\nA,S,1\n\"[string repeat x 65537]\",S,1\n"
+    list [catch {cardbox::csvio::parse $text} message] $message
+} -result {1 {line 3: the field "player" is longer than 65536 characters}}
+
+test csvio-6.4 {the error code of a data error has the line} -body {
+    catch {cardbox::csvio::parse "player,set,number\nA\n"} message options
+    dict get $options -errorcode
+} -result {CARDBOX DATA 2}
+
+test csvio-6.5 {a quoted field with no end is an error with its start line} -body {
+    set text "player,set,number\nA,S,1\n\"[string repeat a 1000]\n,S,1\n"
+    list [catch {cardbox::csvio::parse $text} message] $message
+} -result {1 {line 3: a quoted field does not end}}

@@ -55,11 +55,11 @@ Cardbox is in its first work items. The repository has the repo file set, the pr
 
 ## Contributing
 
-A contribution starts in a [Discussion](https://github.com/beetlebugorg/ztk-cards/discussions): a bug with the steps that show it, or an idea with the use that you have for it. A maintainer makes an issue from the Discussion, and an AI agent of the project does the work. Do not open an issue or a pull request yourself. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps, and [DISCUSSIONS.md](DISCUSSIONS.md) has what a discussion must give.
+A contribution starts with an [issue](https://github.com/beetlebugorg/ztk-cards/issues/new/choose) of a form: a bug with the steps that show it, or an idea with the use that you have for it. An AI agent of the project does the work of an issue that the owner approves. Do not open a pull request yourself. [CONTRIBUTING.md](CONTRIBUTING.md) has the steps, and [ISSUES.md](ISSUES.md) has what an issue of a bug, an idea, or a question must give.
 
 ## Contact
 
-Write to [opensource@beetlebug.org](mailto:opensource@beetlebug.org) about Cardbox. Start a [Discussion](https://github.com/beetlebugorg/ztk-cards/discussions) for a bug or a request, and report a security problem as [SECURITY.md](SECURITY.md) says.
+Write to [opensource@beetlebug.org](mailto:opensource@beetlebug.org) about Cardbox. Open an [issue](https://github.com/beetlebugorg/ztk-cards/issues/new/choose) for a bug, a request, or a question, and report a security problem as [SECURITY.md](SECURITY.md) says.
 
 ## License
 

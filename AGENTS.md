@@ -2,7 +2,7 @@
 
 Cardbox is the sample app of ztk: one Tcl code base gives a desktop UI, a Tk mobile UI, a native phone UI, and a command line program. The program is `cardbox`. The approved design is [docs/dev/spec.md](docs/dev/spec.md). Read the section of your item before you change code.
 
-Read [WRITING.md](WRITING.md) before you write comments, commits, or PRs. Read [PROCESS.md](PROCESS.md) for the work model. An agent that reports a bug or asks for a feature in a GitHub Discussion follows [DISCUSSIONS.md](DISCUSSIONS.md).
+Read [WRITING.md](WRITING.md) before you write comments, commits, or PRs. Read [PROCESS.md](PROCESS.md) for the work model. An agent that reports a bug or asks for a feature opens an issue with a form and follows [ISSUES.md](ISSUES.md).
 
 ## Commands
 

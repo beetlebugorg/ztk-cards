@@ -468,7 +468,7 @@ The API areas of `tools/api-areas.txt`, and the file of each:
 
 ## 10. Repo front, CI, and release
 
-- The files from Flight Manual `templates/repo` (flight-manual#62): README in the ztcl sections, LICENSE, AGENTS.md, WRITING.md, PROCESS.md, CONTRIBUTING.md, DISCUSSIONS.md, SECURITY.md, CHANGELOG.md, the discussion forms, `.github/ISSUE_TEMPLATE/config.yml`, `.gitignore` (as jcode, plus `*.apk`, `*.app`, `*.wasm`).
+- The files from Flight Manual `templates/repo` (flight-manual#62): README in the ztcl sections, LICENSE, AGENTS.md, WRITING.md, PROCESS.md, CONTRIBUTING.md, ISSUES.md, SECURITY.md, CHANGELOG.md, the issue forms, `.github/ISSUE_TEMPLATE/config.yml`, `.gitignore` (as jcode, plus `*.apk`, `*.app`, `*.wasm`).
 - Repo settings: rebase merge only, delete the branch at merge, no wiki, homepage `https://beetlebug.org/ztk-cards/`.
 - `ci.yml` "CI": a matrix of five OS targets. Steps: get the ztcl and ztk releases with the SHA256SUMS check, `ztcl build`, `tools/test.sh`, `tools/help.sh`, the doc examples, the Tk UI tests, the bundle of the target of the runner.
 - `docs.yml` "Docs", jobs `build` and `deploy`: shots, the wasm build for `try.md`, `tools/apimap.tcl`, `flight-manual build -strict`.
